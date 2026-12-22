@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 export default function SymptomsLoading() {
   return (
-    <div className="min-h-screen bg-white p-4">
+    <div className="min-h-screen bg-background text-foreground p-4">
       <div className="max-w-6xl mx-auto">
         {/* Header Skeleton */}
         <div className="mb-8">
@@ -11,7 +11,7 @@ export default function SymptomsLoading() {
           <Skeleton className="h-6 w-96 mb-6" />
 
           {/* Emergency Alert Skeleton */}
-          <div className="mb-6 p-4 border border-[#ececec] bg-[#fafafb] rounded-lg">
+          <div className="mb-6 p-4 border border-border bg-surface rounded-lg">
             <Skeleton className="h-4 w-4 mb-2" />
             <Skeleton className="h-4 w-full" />
           </div>
@@ -55,7 +55,7 @@ export default function SymptomsLoading() {
         </div>
 
         {/* Medical Disclaimer Skeleton */}
-        <div className="border border-[#ececec] bg-[#fafafb] rounded-lg p-4">
+        <div className="border border-border bg-surface rounded-lg p-4">
           <Skeleton className="h-4 w-4 mb-2" />
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-3/4 mt-2" />

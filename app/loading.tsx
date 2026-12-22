@@ -4,7 +4,7 @@ import "./capybara.css"
 
 export default function Loading() {
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center">
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center">
       <div className="capybaraloader">
         <div className="capybara">
           <div className="capyhead">
@@ -28,7 +28,7 @@ export default function Loading() {
           <div className="loaderline"></div>
         </div>
       </div>
-      <p className="mt-8 text-[#17191c] font-serif tracking-wide opacity-70">Loading...</p>
+      <p className="mt-8 text-foreground font-serif tracking-wide opacity-70">Loading...</p>
     </div>
   )
 }

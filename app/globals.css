@@ -1,6 +1,14 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *, [data-theme=dark], [data-theme=dark] *));
+@config "../tailwind.config.ts";
+
+@theme inline {
+  --color-rail: var(--rail);
+  --color-node: var(--node);
+  --color-faint: var(--faint);
+  --color-surface: var(--surface);
+  --color-stage: var(--stage);
+}
 
 @layer utilities {
   .text-balance {
@@ -8,208 +16,386 @@
   }
 }
 
-@layer base {
-  :root {
-    /* === Steep Design System — Mapped to shadcn/ui semantic tokens === */
-    /* Background: Paper White */
-    --background: 0 0% 100%;
-    /* Foreground: Ink Black */
-    --foreground: 220 7% 10%;
+:root {
+  /* === Liquid Glass & Medical Editorial Design System === */
+  --band: 2.25rem;
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-css: cubic-bezier(0.25, 0.1, 0.25, 1);
 
-    /* Card: Mist Gray surface */
-    --card: 240 3% 95%;
-    --card-foreground: 220 7% 10%;
+  --background: 240 20% 99%;
+  --foreground: 220 7% 10%;
 
-    /* Popover: Paper White elevated */
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 7% 10%;
+  --card: 240 5% 96%;
+  --card-foreground: 220 7% 10%;
 
-    /* Primary: Ink Black (filled buttons, CTAs) */
-    --primary: 220 7% 10%;
-    --primary-foreground: 0 0% 100%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 220 7% 10%;
 
-    /* Secondary: Mist Gray */
-    --secondary: 240 3% 95%;
-    --secondary-foreground: 220 7% 10%;
+  --primary: 220 7% 10%;
+  --primary-foreground: 0 0% 100%;
 
-    /* Muted: Fog White */
-    --muted: 240 5% 98%;
-    --muted-foreground: 222 4% 50%;
+  --secondary: 240 5% 95%;
+  --secondary-foreground: 220 7% 10%;
 
-    /* Accent: Blush Peach */
-    --accent: 25 89% 90%;
-    --accent-foreground: 14 57% 23%;
+  --muted: 240 7% 96%;
+  --muted-foreground: 240 4% 42%;
 
-    /* Destructive stays red for emergency use */
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
+  --accent: 25 89% 90%;
+  --accent-foreground: 14 57% 23%;
 
-    /* Border: Hairline neutral */
-    --border: 0 0% 93%;
-    --input: 0 0% 93%;
-    --ring: 220 7% 10%;
+  --destructive: 0 84.2% 60.2%;
+  --destructive-foreground: 0 0% 98%;
 
-    /* Radius: Steep 24px cards */
-    --radius: 1.5rem;
+  --border: 0 0% 91%;
+  --input: 0 0% 91%;
+  --ring: 220 7% 10%;
+  --radius: 1.5rem;
 
-    /* Sidebar mapped to Steep surfaces */
-    --sidebar-background: 240 5% 98%;
-    --sidebar-foreground: 220 7% 10%;
-    --sidebar-primary: 220 7% 10%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 25 89% 90%;
-    --sidebar-accent-foreground: 14 57% 23%;
-    --sidebar-border: 0 0% 93%;
-    --sidebar-ring: 220 7% 10%;
+  --sidebar-background: 240 5% 98%;
+  --sidebar-foreground: 220 7% 10%;
+  --sidebar-primary: 220 7% 10%;
+  --sidebar-primary-foreground: 0 0% 100%;
+  --sidebar-accent: 25 89% 90%;
+  --sidebar-accent-foreground: 14 57% 23%;
+  --sidebar-border: 0 0% 91%;
+  --sidebar-ring: 220 7% 10%;
 
-    /* === Steep Raw Color Tokens === */
-    --color-ink-black: #17191c;
-    --color-paper-white: #ffffff;
-    --color-mist-gray: #f2f2f3;
-    --color-fog-white: #fafafb;
-    --color-slate-gray: #777b86;
-    --color-ash-gray: #979799;
-    --color-smoke-gray: #a3a6af;
-    --color-blush-peach: #fbe1d1;
-    --color-sienna-brown: #5d2a1a;
-    --color-border: #ececec;
+  /* Liquid Glass architectural frame tokens */
+  --surface: #ffffff;
+  --stage: #ececee;
+  --faint: #6e6e75;
+  --rail: rgba(10, 20, 40, 0.075);
+  --node: rgba(10, 20, 40, 0.2);
 
-    /* === Steep Typography === */
-    --font-signifier: 'Source Serif 4', Georgia, 'Times New Roman', ui-serif, serif;
-    --font-sohne: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* Steep Raw Color Tokens */
+  --color-ink-black: #17191c;
+  --color-paper-white: #ffffff;
+  --color-mist-gray: #f2f2f3;
+  --color-fog-white: #fafafb;
+  --color-slate-gray: #777b86;
+  --color-ash-gray: #979799;
+  --color-smoke-gray: #a3a6af;
+  --color-blush-peach: #fbe1d1;
+  --color-sienna-brown: #5d2a1a;
+  --color-border: #ececec;
 
-    --text-caption: 15px;
-    --leading-caption: 1.5;
-    --text-body: 17px;
-    --leading-body: 1.35;
-    --text-body-lg: 20px;
-    --leading-body-lg: 1.35;
-    --text-subheading: 22px;
-    --leading-subheading: 1.5;
-    --text-heading-sm: 26px;
-    --leading-heading-sm: 1.18;
-    --tracking-heading-sm: -0.23px;
-    --text-heading: 44px;
-    --leading-heading: 1.3;
-    --tracking-heading: -0.66px;
-    --text-heading-lg: 64px;
-    --leading-heading-lg: 1.3;
-    --tracking-heading-lg: -0.96px;
-    --text-display: 90px;
-    --leading-display: 1.3;
-    --tracking-display: -2.25px;
+  /* Typography */
+  --font-signifier: 'Source Serif 4', Georgia, 'Times New Roman', ui-serif, serif;
+  --font-sohne: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
 
-    /* === Steep Spacing === */
-    --spacing-unit: 4px;
-    --page-max-width: 1200px;
-    --section-gap: 80px;
-    --card-padding: 20px;
-    --element-gap: 8px;
+  --text-caption: 15px;
+  --leading-caption: 1.5;
+  --text-body: 17px;
+  --leading-body: 1.35;
+  --text-body-lg: 20px;
+  --leading-body-lg: 1.35;
+  --text-subheading: 22px;
+  --leading-subheading: 1.5;
+  --text-heading-sm: 26px;
+  --leading-heading-sm: 1.18;
+  --tracking-heading-sm: -0.23px;
+  --text-heading: 44px;
+  --leading-heading: 1.3;
+  --tracking-heading: -0.66px;
+  --text-heading-lg: 64px;
+  --leading-heading-lg: 1.3;
+  --tracking-heading-lg: -0.96px;
+  --text-display: 90px;
+  --leading-display: 1.3;
+  --tracking-display: -2.25px;
 
-    /* === Steep Radii === */
-    --radius-cards: 24px;
-    --radius-images: 12px;
-    --radius-inputs: 16px;
-    --radius-buttons: 9999px;
-    --radius-smallcards: 16px;
-    --radius-elevatedcards: 20px;
+  --spacing-unit: 4px;
+  --page-max-width: 1200px;
+  --section-gap: 80px;
+  --card-padding: 20px;
+  --element-gap: 8px;
 
-    /* === Steep Shadows === */
-    --shadow-subtle: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 4px 24px 0 rgba(0, 0, 0, 0.08);
-    --shadow-subtle-2: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 8px 40px 0 rgba(0, 0, 0, 0.1);
-    --shadow-subtle-3: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  --radius-cards: 24px;
+  --radius-images: 12px;
+  --radius-inputs: 16px;
+  --radius-buttons: 9999px;
+  --radius-smallcards: 16px;
+  --radius-elevatedcards: 20px;
 
-    /* === Steep Surfaces === */
-    --surface-canvas: #ffffff;
-    --surface-card-mist: #f2f2f3;
-    --surface-section-fog: #fafafb;
-    --surface-accent-blush: #fbe1d1;
-    --surface-elevated-white: #ffffff;
+  --shadow-subtle: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 4px 24px 0 rgba(0, 0, 0, 0.08);
+  --shadow-subtle-2: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 8px 40px 0 rgba(0, 0, 0, 0.1);
+  --shadow-subtle-3: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
 
-    /* === Dala Theme Tokens (Home Page Specific) === */
-    --color-void: #000000;
-    --color-bone-white: #ffffff;
-    --color-ash-gray: #9a9a9a;
-    --color-silver-mist: #bdbdbd;
-    --color-electric-iris: #8052ff;
-    --color-saffron-spark: #ffb829;
-    --color-deep-verdant: #15846e;
+  --surface-canvas: #fbfbfc;
+  --surface-card-mist: #f2f2f3;
+  --surface-section-fog: #fafafb;
+  --surface-accent-blush: #fbe1d1;
+  --surface-elevated-white: #ffffff;
 
-    /* Typography — Font Families */
-    --font-ppneuemontreal: 'PPNeueMontreal', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  interpolate-size: allow-keywords;
+}
 
-    /* Typography — Scale */
-    --text-caption-dala: 12px;
-    --leading-caption-dala: 1.5;
-    --text-nav-label-dala: 14px;
-    --leading-nav-label-dala: 1.2;
-    --tracking-nav-label-dala: 0.35px;
-    --text-body-dala: 18px;
-    --leading-body-dala: 1.5;
-    --text-heading-2xs-dala: 24px;
-    --leading-heading-2xs-dala: 1.25;
-    --tracking-heading-2xs-dala: -0.48px;
-    --text-heading-xs-dala: 27px;
-    --leading-heading-xs-dala: 1;
-    --text-subheading-dala: 36px;
-    --leading-subheading-dala: 1.2;
-    --text-heading-sm-dala: 42px;
-    --leading-heading-sm-dala: 1.2;
-    --tracking-heading-sm-dala: -1.68px;
-    --text-heading-dala: 48px;
-    --leading-heading-dala: 1.1;
-    --tracking-heading-dala: -1.68px;
-    --text-heading-lg-dala: 78px;
-    --leading-heading-lg-dala: 1.1;
-    --tracking-heading-lg-dala: -3.12px;
-    --text-display-dala: 113px;
-    --leading-display-dala: 1.1;
-    --tracking-display-dala: -4.52px;
-  }
+.dark,
+[data-theme="dark"] {
+  --background: 220 11% 4%;
+  --foreground: 240 5% 96%;
+  --card: 225 6% 9%;
+  --card-foreground: 240 5% 96%;
+  --popover: 220 11% 5%;
+  --popover-foreground: 240 5% 96%;
+  --primary: 240 5% 96%;
+  --primary-foreground: 220 11% 4%;
+  --secondary: 225 6% 12%;
+  --secondary-foreground: 240 5% 96%;
+  --muted: 225 6% 9%;
+  --muted-foreground: 234 5% 58%;
+  --accent: 25 45% 20%;
+  --accent-foreground: 25 89% 90%;
+  --destructive: 0 72% 55%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 225 6% 18%;
+  --input: 225 6% 20%;
+  --ring: 212 100% 60%;
 
-  /* Dark mode mirrors light — Steep is light-only */
-  .dark {
-    --background: 0 0% 100%;
-    --foreground: 220 7% 10%;
-    --card: 240 3% 95%;
-    --card-foreground: 220 7% 10%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 220 7% 10%;
-    --primary: 220 7% 10%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 240 3% 95%;
-    --secondary-foreground: 220 7% 10%;
-    --muted: 240 5% 98%;
-    --muted-foreground: 222 4% 50%;
-    --accent: 25 89% 90%;
-    --accent-foreground: 14 57% 23%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 93%;
-    --input: 0 0% 93%;
-    --ring: 220 7% 10%;
-    --sidebar-background: 240 5% 98%;
-    --sidebar-foreground: 220 7% 10%;
-    --sidebar-primary: 220 7% 10%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 25 89% 90%;
-    --sidebar-accent-foreground: 14 57% 23%;
-    --sidebar-border: 0 0% 93%;
-    --sidebar-ring: 220 7% 10%;
-  }
+  --sidebar-background: 225 6% 8%;
+  --sidebar-foreground: 240 5% 96%;
+  --sidebar-primary: 240 5% 96%;
+  --sidebar-primary-foreground: 220 11% 4%;
+  --sidebar-accent: 25 45% 20%;
+  --sidebar-accent-foreground: 25 89% 90%;
+  --sidebar-border: 225 6% 18%;
+  --sidebar-ring: 212 100% 60%;
+
+  --surface: #0d0e10;
+  --stage: #121315;
+  --faint: #7c7d85;
+  --rail: rgba(220, 230, 255, 0.08);
+  --node: rgba(220, 230, 255, 0.24);
 }
 
 @layer base {
   * {
-    @apply border-border;
+    border-color: hsl(var(--border));
   }
   body {
-    @apply bg-background text-foreground;
+    background-color: hsl(var(--background));
+    color: hsl(var(--foreground));
     font-family: var(--font-sohne);
   }
   h1, h2, h3 {
     font-family: var(--font-signifier);
   }
+}
+
+/* === Liquid Glass Website Chrome & Animations === */
+.rivet {
+  z-index: 2;
+  background: hsl(var(--background));
+  width: 7px;
+  height: 7px;
+  box-shadow: 0 0 0 1px var(--node);
+  pointer-events: none;
+  border-radius: 2px;
+  position: absolute;
+}
+
+@keyframes band-run {
+  to {
+    transform: translate(-50%);
+  }
+}
+
+.band-window {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--edge), #000 calc(100% - var(--edge)), transparent);
+}
+
+.band-track {
+  animation: 48s linear infinite band-run;
+}
+
+.band:focus-visible .band-track {
+  animation-play-state: paused;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .band:hover .band-track {
+    animation-play-state: paused;
+  }
+}
+
+.band-still {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .band-window,
+  .band-blur {
+    display: none;
+  }
+  .band-still {
+    display: flex;
+  }
+}
+
+@keyframes rise-in {
+  0% {
+    opacity: 0;
+    filter: blur(10px);
+    transform: translateY(var(--rise, 20%));
+  }
+}
+
+@keyframes fade-in {
+  0% {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes wipe-in {
+  0% {
+    opacity: 0.2;
+    -webkit-mask-position: 0 150%;
+    mask-position: 0 150%;
+  }
+  to {
+    -webkit-mask-position: 0 0;
+    mask-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-entered]) .enter {
+    animation: rise-in 0.85s var(--ease-css) both;
+    animation-delay: var(--d, 0s);
+  }
+  html:not([data-entered]) .enter-fade {
+    animation: fade-in 1s var(--ease-css) both;
+    animation-delay: var(--d, 0s);
+  }
+  html:not([data-entered]) .wipe {
+    animation: 1.4s cubic-bezier(0.22, 1, 0.36, 1) both wipe-in;
+    animation-delay: var(--d, 0s);
+    -webkit-mask-image: linear-gradient(#000 25%, #000000e6 50%, #0000);
+    mask-image: linear-gradient(#000 25%, #000000e6 50%, #0000);
+    -webkit-mask-size: 100% 400%;
+    mask-size: 100% 400%;
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+  }
+}
+
+@keyframes pop-out {
+  to {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+
+@keyframes slide-from-start {
+  0% {
+    opacity: 0;
+    filter: blur(2px);
+    translate: -12px;
+  }
+}
+
+@keyframes slide-from-end {
+  0% {
+    opacity: 0;
+    filter: blur(2px);
+    translate: 12px;
+  }
+}
+
+@keyframes drop-in {
+  0% {
+    opacity: 0;
+    filter: blur(4px);
+    translate: 0 -12px;
+  }
+}
+
+@keyframes drop-out {
+  to {
+    opacity: 0;
+    filter: blur(4px);
+    translate: 0 -12px;
+  }
+}
+
+.press {
+  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+  transition-duration: 0.15s;
+  transition-timing-function: var(--ease-out);
+}
+
+.press:not(:disabled):active {
+  scale: 0.96;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .press:not(:disabled):active {
+    scale: 1;
+  }
+}
+
+.icon-swap {
+  display: grid;
+}
+
+.icon-swap > * {
+  transition: opacity 0.2s var(--ease-out), scale 0.2s var(--ease-out), filter 0.2s var(--ease-out);
+  grid-area: 1 / 1;
+}
+
+.icon-swap > [data-shown="false"] {
+  opacity: 0;
+  filter: blur(4px);
+  scale: 0.25;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-swap > * {
+    transition: opacity 0.15s ease-out;
+  }
+  .icon-swap > [data-shown="false"] {
+    filter: none;
+    scale: 1;
+  }
+}
+
+details.disclose::details-content {
+  opacity: 0;
+  filter: blur(2px);
+  height: 0;
+  transition: height 0.3s var(--ease-out), opacity 0.3s var(--ease-out), filter 0.3s var(--ease-out), content-visibility 0.3s allow-discrete;
+  overflow: clip;
+}
+
+details.disclose[open]::details-content {
+  opacity: 1;
+  filter: none;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  details.disclose::details-content {
+    filter: none;
+    transition: opacity 0.15s ease, content-visibility 0.15s allow-discrete;
+  }
+}
+
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.sheet-drop-in {
+  animation: drop-in 0.3s var(--ease-out) both;
 }
 
 /* === Steep Component Utilities === */
@@ -228,7 +414,6 @@
     line-height: var(--leading-display);
     letter-spacing: var(--tracking-display);
     font-weight: 400;
-    color: var(--color-ink-black);
   }
 
   .steep-heading-lg {
@@ -237,7 +422,6 @@
     line-height: var(--leading-heading-lg);
     letter-spacing: var(--tracking-heading-lg);
     font-weight: 400;
-    color: var(--color-ink-black);
   }
 
   .steep-heading {
@@ -246,7 +430,6 @@
     line-height: var(--leading-heading);
     letter-spacing: var(--tracking-heading);
     font-weight: 400;
-    color: var(--color-ink-black);
   }
 
   .steep-heading-sm {
@@ -255,28 +438,26 @@
     line-height: var(--leading-heading-sm);
     letter-spacing: var(--tracking-heading-sm);
     font-weight: 450;
-    color: var(--color-ink-black);
   }
 
   .steep-body {
     font-family: var(--font-sohne);
     font-size: var(--text-body);
     line-height: var(--leading-body);
-    color: var(--color-ink-black);
   }
 
   .steep-body-muted {
     font-family: var(--font-sohne);
     font-size: var(--text-body);
     line-height: var(--leading-body);
-    color: var(--color-slate-gray);
+    color: hsl(var(--muted-foreground));
   }
 
   .steep-caption {
     font-family: var(--font-sohne);
     font-size: var(--text-caption);
     line-height: var(--leading-caption);
-    color: var(--color-slate-gray);
+    color: hsl(var(--muted-foreground));
   }
 }
 
@@ -305,16 +486,10 @@
 
 /* Touch-friendly mobile styles */
 @media (max-width: 768px) {
-  button,
-  .button {
-    min-height: 44px;
-    min-width: 44px;
-  }
-
   input,
   textarea,
   select {
-    font-size: 16px; /* Prevents zoom on iOS */
+    font-size: 16px;
   }
 
   .container {
@@ -322,7 +497,6 @@
     padding-right: 1rem;
   }
 
-  /* Responsive typography for Steep headings */
   .steep-heading-display {
     font-size: 48px;
     letter-spacing: -1.2px;
@@ -339,7 +513,6 @@
   }
 }
 
-/* Camera scanner specific styles */
 .camera-scanner video {
   width: 100%;
   height: auto;

@@ -8,7 +8,7 @@ export async function POST(req: Request) {
     console.error('Stack:\n', body.stack);
     console.error('\n================================\n\n');
     return NextResponse.json({ success: true });
-  } catch (err) {
+  } catch {
     return NextResponse.json({ success: false });
   }
 }

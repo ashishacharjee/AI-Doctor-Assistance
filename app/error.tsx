@@ -2,7 +2,7 @@
 
 import { useEffect } from "react"
 import Link from "next/link"
-import { AnimatedGenerateButton } from "@/components/ui/animated-generate-button"
+import { GlassButton } from "@/components/liquid-glass"
 import "./error-tv.css"
 
 export default function Error({
@@ -17,7 +17,7 @@ export default function Error({
   }, [error])
 
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4">
       <div className="main_wrapper scale-75 md:scale-100">
         <div className="main">
           <div className="antenna">
@@ -89,19 +89,26 @@ export default function Error({
       </div>
       
       <div className="mt-8 text-center space-y-6">
-        <h2 className="text-2xl font-serif text-[#17191c]">Something went wrong</h2>
-        <p className="text-[#777b86] max-w-md mx-auto">{error.message || "An unexpected error occurred."}</p>
-        <div className="flex items-center justify-center space-x-4">
-          <AnimatedGenerateButton 
+        <h2 className="text-2xl font-serif text-foreground">Something went wrong</h2>
+        <p className="text-muted-foreground max-w-md mx-auto">{error.message || "An unexpected error occurred."}</p>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <GlassButton
+            type="button"
+            size="md"
+            material="tinted"
+            className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
             onClick={() => reset()}
-            text="Try Again"
-            loadingText="Try Again"
-          />
-          <Link href="/">
-            <button className="border border-[#17191c] text-[#17191c] px-6 py-2 rounded-full hover:bg-gray-50 transition-colors">
-              Return Home
-            </button>
-          </Link>
+          >
+            Try Again
+          </GlassButton>
+          <GlassButton
+            asChild
+            size="md"
+            material="tinted"
+            className="bg-muted text-foreground"
+          >
+            <Link href="/">Return Home</Link>
+          </GlassButton>
         </div>
       </div>
     </div>

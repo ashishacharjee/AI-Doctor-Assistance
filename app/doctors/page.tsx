@@ -1,34 +1,73 @@
 "use client"
 
-import { CardDescription } from "@/components/ui/card"
-
-import type React from "react"
-import { useState, useRef } from "react"
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
+import React, { Suspense, useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
+import {
+  Activity,
+  Baby,
+  Bone,
+  Brain,
+  Building2,
+  Calendar,
+  ChevronDown,
+  Clock,
+  Copy,
+  ExternalLink,
+  Eye,
+  Heart,
+  MapPin,
+  MoreHorizontal,
+  Phone,
+  Search,
+  SlidersHorizontal,
+  Star,
+  Stethoscope,
+  X,
+} from "lucide-react"
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassSlideToConfirm,
+} from "@/components/liquid-glass"
+import { GlassDateReel } from "@/components/liquid-glass/glass-date-reel"
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog"
+import {
+  GlassDropdownMenu,
+  GlassDropdownMenuContent,
+  GlassDropdownMenuItem,
+  GlassDropdownMenuSeparator,
+  GlassDropdownMenuTrigger,
+} from "@/components/liquid-glass/glass-dropdown-menu"
+import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input"
+import {
+  GlassMenu,
+  GlassMenuCheckboxItem,
+  GlassMenuContent,
+  GlassMenuGroup,
+  GlassMenuLabel,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuSeparator,
+  GlassMenuTrigger,
+} from "@/components/liquid-glass/glass-menu"
+import { GlassSelect } from "@/components/liquid-glass/glass-select"
+import { toast } from "@/components/liquid-glass/glass-toast"
+import { createDateInputController } from "@ui-sdk/react/date-input"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
 import { Badge } from "@/components/ui/badge"
-import { Stethoscope, Search, MapPin, Star, Clock, Phone, ExternalLink, Heart, Brain, Eye, Bone, Baby, Activity, Home, Users, Pill, ChevronDown, Building2, X, Calendar } from 'lucide-react'
-import { motion } from "framer-motion"
 import { Navbar } from "@/components/navbar"
-
-
-// Animation variants
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-}
-
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
-}
+import { SiteFooter } from "@/components/site-footer"
+import { ArchitecturalGrid } from "@/components/architectural-grid"
+import { useSiteControls } from "@/components/providers"
 
 interface Doctor {
   id: string
@@ -52,7 +91,6 @@ interface Specialty {
   name: string
   icon: React.ReactNode
   description: string
-  color: string
 }
 
 type Hospital = {
@@ -328,117 +366,25 @@ const sampleDoctors: Doctor[] = [
 ]
 
 const specialties: Specialty[] = [
-  {
-    name: "Cardiology",
-    icon: <Heart className="h-6 w-6" />,
-    description: "Heart and cardiovascular system specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Neurology",
-    icon: <Brain className="h-6 w-6" />,
-    description: "Brain and nervous system specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Ophthalmology",
-    icon: <Eye className="h-6 w-6" />,
-    description: "Eye and vision care specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Orthopedics",
-    icon: <Bone className="h-6 w-6" />,
-    description: "Bone, joint, and muscle specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Pediatrics",
-    icon: <Baby className="h-6 w-6" />,
-    description: "Children's health specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "General Medicine",
-    icon: <Activity className="h-6 w-6" />,
-    description: "Primary care and general health",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Dermatology",
-    icon: <Star className="h-6 w-6" />,
-    description: "Skin, hair, and nail specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Psychiatry",
-    icon: <Brain className="h-6 w-6" />,
-    description: "Mental health and therapy",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Dentistry",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M8 4h8a4 4 0 0 1 4 4v2a5 5 0 0 1-2.6 4.4L16 16v4a2 2 0 0 1-4 0v-2a2 2 0 0 0-4 0v2a2 2 0 0 1-4 0v-4l-1.4-1.6A5 5 0 0 1 4 10V8a4 4 0 0 1 4-4z" /></svg>,
-    description: "Dental and oral health",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Nephrology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M14 6a5 5 0 0 0-9 4c0 3 2 6 5 8s5 2 7 0 2-5 0-8-3-4-3-4z"/><path d="M12 14c-1.5 0-3-1-3-2"/></svg>,
-    description: "Kidney care and diseases",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Urology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 22a8 8 0 0 0 8-8c0-4.4-8-12-8-12S4 9.6 4 14a8 8 0 0 0 8 8z" /></svg>,
-    description: "Urinary tract system",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Pulmonology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v5" /><path d="M12 7c-2 0-3 1-3 3v5c0 2.2-1 4-4 4-2.2 0-4-1.8-4-4V8c0-2.2 1.8-4 4-4h2" /><path d="M12 7c2 0 3 1 3 3v5c0 2.2 1 4 4 4 2.2 0 4-1.8 4-4V8c0-2.2-1.8-4-4-4h-2" /></svg>,
-    description: "Lung and respiratory care",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Endocrinology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 10a4 4 0 0 0-4-4H5a2 2 0 0 0-2 2v4a2 2 0 0 0 2 2h3a4 4 0 0 0 4-4z" /><path d="M12 10a4 4 0 0 1 4-4h3a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-3a4 4 0 0 1-4-4z" /><path d="M12 6v8" /></svg>,
-    description: "Hormone and diabetes care",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Oncology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M12 15c-3 0-5.5-2.5-5.5-5.5S9 4 12 4s5.5 2.5 5.5 5.5-2.5 5.5-5.5 5.5c-1.5 0-3-1-4-2.5L6 20" /><path d="M12 15c1.5 0 3-1 4-2.5L18 20" /></svg>,
-    description: "Cancer treatment",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Gastroenterology",
-    icon: <Activity className="h-6 w-6" />,
-    description: "Digestive system specialists",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "Rheumatology",
-    icon: <Bone className="h-6 w-6" />,
-    description: "Autoimmune and joint diseases",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-  {
-    name: "ENT / Otolaryngology",
-    icon: <svg className="h-6 w-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8.5a6.5 6.5 0 1 1 13 0c0 6-6 6-6 10a1 1 0 0 1-1 1h-2a1 1 0 0 1-1-1c0-4.3 3-5.3 3-10" /><path d="M15 8.5a2.5 2.5 0 0 0-5 0v1a2 2 0 1 0 4 0" /></svg>,
-    description: "Ear, nose, and throat care",
-    color: "bg-[#f2f2f3] text-[#17191c]",
-  },
-
+  { name: "Cardiology", icon: <Heart className="h-5 w-5" />, description: "Heart and cardiovascular system specialists" },
+  { name: "Neurology", icon: <Brain className="h-5 w-5" />, description: "Brain and nervous system specialists" },
+  { name: "Ophthalmology", icon: <Eye className="h-5 w-5" />, description: "Eye and vision care specialists" },
+  { name: "Orthopedics", icon: <Bone className="h-5 w-5" />, description: "Bone, joint, and muscle specialists" },
+  { name: "Pediatrics", icon: <Baby className="h-5 w-5" />, description: "Children's health specialists" },
+  { name: "General Medicine", icon: <Activity className="h-5 w-5" />, description: "Primary care and general health" },
+  { name: "Dermatology", icon: <Star className="h-5 w-5" />, description: "Skin, hair, and nail specialists" },
+  { name: "Psychiatry", icon: <Brain className="h-5 w-5" />, description: "Mental health and therapy" },
+  { name: "Endocrinology", icon: <Activity className="h-5 w-5" />, description: "Hormone and diabetes care" },
+  { name: "Gastroenterology", icon: <Activity className="h-5 w-5" />, description: "Digestive system specialists" },
+  { name: "Nephrology", icon: <Stethoscope className="h-5 w-5" />, description: "Kidney care and diseases" },
 ]
 
 const generateMockDoctors = (query: string): Doctor[] => {
-  const locationName = query.charAt(0).toUpperCase() + query.slice(1);
+  const locationName = query.charAt(0).toUpperCase() + query.slice(1)
   return [
     {
-      id: `mock-1-${Date.now()}`,
-      name: `Dr. Priya Sharma`,
+      id: `mock-1-${locationName}`,
+      name: "Dr. Priya Sharma",
       specialty: "Cardiology",
       qualification: "MD, DM Cardiology",
       experience: "15 years",
@@ -448,14 +394,14 @@ const generateMockDoctors = (query: string): Doctor[] => {
       hospital: `Apollo Heart Center ${locationName}`,
       consultationFee: "₹800-1200",
       availability: "Mon-Sat 10AM-5PM",
-      languages: ["English", "Hindi", "Regional"],
+      languages: ["English", "Hindi"],
       image: "/placeholder-user.jpg",
       phone: "+919876543210",
-      googleUrl: `https://www.google.com/search?q=Dr.+Priya+Sharma+Cardiologist+in+${locationName}`
+      googleUrl: `https://www.google.com/search?q=Dr.+Priya+Sharma+Cardiologist+in+${encodeURIComponent(locationName)}`,
     },
     {
-      id: `mock-2-${Date.now()}`,
-      name: `Dr. Rajesh Patel`,
+      id: `mock-2-${locationName}`,
+      name: "Dr. Rajesh Patel",
       specialty: "Dermatology",
       qualification: "MD Dermatology",
       experience: "12 years",
@@ -468,96 +414,11 @@ const generateMockDoctors = (query: string): Doctor[] => {
       languages: ["English", "Hindi"],
       image: "/placeholder-user.jpg",
       phone: "+919876543211",
-      googleUrl: `https://www.google.com/search?q=Dr.+Rajesh+Patel+Dermatologist+in+${locationName}`
+      googleUrl: `https://www.google.com/search?q=Dr.+Rajesh+Patel+Dermatologist+in+${encodeURIComponent(locationName)}`,
     },
     {
-      id: `mock-3-${Date.now()}`,
-      name: `Dr. Ananya Gupta`,
-      specialty: "Orthopedics",
-      qualification: "MS Orthopedics",
-      experience: "20 years",
-      rating: 4.9,
-      reviews: 410,
-      location: locationName,
-      hospital: `Bone & Joint Hospital ${locationName}`,
-      consultationFee: "₹1000-1500",
-      availability: "Tue-Sun 11AM-6PM",
-      languages: ["English", "Hindi", "Regional"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543212",
-      googleUrl: `https://www.google.com/search?q=Dr.+Ananya+Gupta+Orthopedics+in+${locationName}`
-    },
-    {
-      id: `mock-4-${Date.now()}`,
-      name: `Dr. Vikram Singh`,
-      specialty: "Pediatrics",
-      qualification: "MD Pediatrics",
-      experience: "8 years",
-      rating: 4.6,
-      reviews: 150,
-      location: locationName,
-      hospital: `Child Care Center ${locationName}`,
-      consultationFee: "₹500-800",
-      availability: "Mon-Sat 10AM-8PM",
-      languages: ["English", "Hindi"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543213",
-      googleUrl: `https://www.google.com/search?q=Dr.+Vikram+Singh+Pediatrician+in+${locationName}`
-    },
-    {
-      id: `mock-5-${Date.now()}`,
-      name: `Dr. Sneha Desai`,
-      specialty: "Neurology",
-      qualification: "MD, DM Neurology",
-      experience: "18 years",
-      rating: 4.8,
-      reviews: 280,
-      location: locationName,
-      hospital: `Neuro Care Hospital ${locationName}`,
-      consultationFee: "₹1200-1500",
-      availability: "Mon-Fri 10AM-6PM",
-      languages: ["English", "Hindi", "Regional"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543214",
-      googleUrl: `https://www.google.com/search?q=Dr.+Sneha+Desai+Neurologist+in+${locationName}`
-    },
-    {
-      id: `mock-6-${Date.now()}`,
-      name: `Dr. Amit Bhatia`,
-      specialty: "Gynecology",
-      qualification: "MD, DGO",
-      experience: "25 years",
-      rating: 4.9,
-      reviews: 520,
-      location: locationName,
-      hospital: `Women's Wellness Clinic ${locationName}`,
-      consultationFee: "₹800-1200",
-      availability: "Mon-Sat 9AM-2PM",
-      languages: ["English", "Hindi"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543215",
-      googleUrl: `https://www.google.com/search?q=Dr.+Amit+Bhatia+Gynecologist+in+${locationName}`
-    },
-    {
-      id: `mock-7-${Date.now()}`,
-      name: `Dr. Neha Kapoor`,
-      specialty: "Ophthalmology",
-      qualification: "MS Ophthalmology",
-      experience: "10 years",
-      rating: 4.7,
-      reviews: 190,
-      location: locationName,
-      hospital: `Vision Eye Center ${locationName}`,
-      consultationFee: "₹600-900",
-      availability: "Mon-Sat 10AM-7PM",
-      languages: ["English", "Hindi", "Regional"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543216",
-      googleUrl: `https://www.google.com/search?q=Dr.+Neha+Kapoor+Ophthalmologist+in+${locationName}`
-    },
-    {
-      id: `mock-8-${Date.now()}`,
-      name: `Dr. Rahul Verma`,
+      id: `mock-3-${locationName}`,
+      name: "Dr. Rahul Verma",
       specialty: "General Medicine",
       qualification: "MBBS, MD",
       experience: "14 years",
@@ -570,239 +431,326 @@ const generateMockDoctors = (query: string): Doctor[] => {
       languages: ["English", "Hindi"],
       image: "/placeholder-user.jpg",
       phone: "+919876543217",
-      googleUrl: `https://www.google.com/search?q=Dr.+Rahul+Verma+General+Physician+in+${locationName}`
+      googleUrl: `https://www.google.com/search?q=Dr.+Rahul+Verma+General+Physician+in+${encodeURIComponent(locationName)}`,
     },
-    {
-      id: `mock-9-${Date.now()}`,
-      name: `Dr. Meenakshi Iyer`,
-      specialty: "Endocrinology",
-      qualification: "MD, DM Endocrinology",
-      experience: "11 years",
-      rating: 4.8,
-      reviews: 175,
-      location: locationName,
-      hospital: `Diabetes & Hormone Clinic ${locationName}`,
-      consultationFee: "₹700-1000",
-      availability: "Mon-Fri 9AM-5PM",
-      languages: ["English", "Hindi", "Regional"],
-      image: "/placeholder-user.jpg",
-      phone: "+919876543218",
-      googleUrl: `https://www.google.com/search?q=Dr.+Meenakshi+Iyer+Endocrinologist+in+${locationName}`
-    }
-  ];
+  ]
 }
 
-function DoctorCard({ doctor }: { doctor: Doctor }) {
+const pad = (n: number) => String(n).padStart(2, "0")
+const toIso = (d: Date) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+const presetDate = (daysAhead: number, hour: number) => {
+  const d = new Date()
+  d.setDate(d.getDate() + daysAhead)
+  d.setHours(hour, 0, 0, 0)
+  return toIso(d)
+}
+
+const VISIT_MODES = [
+  { value: "in-person", label: "In-Person Clinic Visit" },
+  { value: "video", label: "Video Teleconsultation" },
+  { value: "followup", label: "Follow-up Review" },
+]
+
+export default function DoctorsPage() {
   return (
-    <Card className="transition-shadow">
-      <CardContent className="p-6">
-        <div className="flex items-start space-x-4">
-          <img
-            src={doctor.image || "/placeholder-user.jpg"}
-            alt={doctor.name}
-            className="w-16 h-16 rounded-full object-cover"
-          />
-          <div className="flex-1">
-            <div className="flex items-start justify-between mb-2">
-              <div>
-                <h4 className="font-[450] text-lg text-[#17191c]">{doctor.name}</h4>
-                <p className="text-sm text-[#777b86]">{doctor.qualification}</p>
-              </div>
-              <div className="text-right">
-                <div className="flex items-center space-x-1">
-                  <Star className="h-4 w-4 text-yellow-500 fill-current" />
-                  <span className="text-sm font-medium">{doctor.rating}</span>
-                  <span className="text-xs text-[#a3a6af]">({doctor.reviews})</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-2 mb-4">
-              <div className="flex items-center space-x-2 text-sm text-[#777b86]">
-                <Stethoscope className="h-4 w-4" />
-                <span>{doctor.specialty}</span>
-                <span>•</span>
-                <span>{doctor.experience} experience</span>
-              </div>
-              <div className="flex items-center space-x-2 text-sm text-[#777b86]">
-                <Building2 className="h-4 w-4" />
-                <span>{doctor.hospital}</span>
-              </div>
-              <div className="flex items-center space-x-2 text-sm text-[#777b86]">
-                <MapPin className="h-4 w-4" />
-                <span>{doctor.location}</span>
-              </div>
-              <div className="flex items-center space-x-2 text-sm text-[#777b86]">
-                <Clock className="h-4 w-4" />
-                <span>{doctor.availability}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium text-[#17191c]">Consultation Fee</p>
-                <p className="text-lg font-[500] text-[#17191c]">{doctor.consultationFee}</p>
-              </div>
-              <div className="flex flex-wrap gap-2 justify-end">
-                <Button size="sm" className="bg-[#17191c] text-white rounded-full hover:bg-[#17191c]/90 dark:bg-white dark:text-black dark:hover:bg-white/90" asChild>
-                  <Link href="/booking-coming-soon">
-                    <Calendar className="h-4 w-4 mr-1" />
-                    Book
-                  </Link>
-                </Button>
-                <Button size="sm" variant="outline" className="bg-transparent text-[#17191c] border-[#17191c] rounded-full dark:border-white dark:text-white" asChild>
-                  <a href={`tel:${doctor.phone}`}>
-                    <Phone className="h-4 w-4 mr-1" />
-                    Call
-                  </a>
-                </Button>
-                <Button size="sm" variant="outline" className="bg-transparent text-[#17191c] border-[#17191c] rounded-full dark:border-white dark:text-white" asChild>
-                  <a href={doctor.googleUrl} target="_blank" rel="noopener noreferrer">
-                    <ExternalLink className="h-4 w-4 mr-1" />
-                    Google
-                  </a>
-                </Button>
-              </div>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-1">
-              {doctor.languages.map((language) => (
-                <Badge key={language} variant="secondary" className="text-xs">
-                  {language}
-                </Badge>
-              ))}
-            </div>
-          </div>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background">
+          <Navbar />
+          <div className="mx-auto max-w-4xl px-4 py-20 text-center text-muted-foreground">Loading doctors...</div>
         </div>
-      </CardContent>
-    </Card>
+      }
+    >
+      <DoctorsPageContent />
+    </Suspense>
   )
 }
 
-export default function DoctorsPage() {
+function DoctorsPageContent() {
+  const searchParams = useSearchParams()
+  const { openEmergency } = useSiteControls()
+
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null)
-  const [filteredDoctors, setFilteredDoctors] = useState<Doctor[]>([])
-  const [isSearching, setIsSearching] = useState(false)
+  const [filteredDoctors, setFilteredDoctors] = useState<Doctor[]>(sampleDoctors.slice(0, 6))
+  const [sortBy, setSortBy] = useState<"rating" | "fee" | "experience">("rating")
+  const [hindiOnly, setHindiOnly] = useState(false)
+  const [bengaliOnly, setBengaliOnly] = useState(false)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const doctorsRef = useRef<HTMLDivElement>(null)
-  
+
+  // Booking Dialog state
+  const [bookingDoctor, setBookingDoctor] = useState<Doctor | null>(null)
+  const [bookedSlots, setBookedSlots] = useState<
+    Record<string, { when: string; iso?: string; mode: string; patient: string; phone?: string }>
+  >({})
+  const bookingsHydratedRef = useRef(false)
+  const nameFieldRef = useRef<HTMLDivElement>(null)
+  const [patientName, setPatientName] = useState("")
+  const [patientPhone, setPatientPhone] = useState("")
+  const [visitMode, setVisitMode] = useState<string | null>("in-person")
+  const [nameError, setNameError] = useState(false)
+  const [reelController] = useState(() => createDateInputController())
+  const [bookingInitialSlot, setBookingInitialSlot] = useState<string>(() => presetDate(1, 10))
+  const [selectedSlotIso, setSelectedSlotIso] = useState<string | null>(() => presetDate(1, 10))
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("ai-doc-bookings-v1")
+      if (saved) {
+        const parsed = JSON.parse(saved)
+        if (parsed && typeof parsed === "object") {
+          setBookedSlots(parsed)
+        }
+      }
+    } catch {
+      // Ignore malformed storage
+    } finally {
+      bookingsHydratedRef.current = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!bookingsHydratedRef.current) return
+    try {
+      window.localStorage.setItem("ai-doc-bookings-v1", JSON.stringify(bookedSlots))
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [bookedSlots])
+
   const commonLocations = [
-    "Kolkata", "Delhi", "Mumbai", "Bangalore", "Chennai", 
-    "Hyderabad", "Pune", "Ahmedabad", "Jaipur", "Lucknow", 
-    "Cardiology", "Neurology", "Orthopedics", "Pediatrics"
+    "Kolkata",
+    "Delhi",
+    "Mumbai",
+    "Bangalore",
+    "Chennai",
+    "Hyderabad",
+    "Cardiology",
+    "Neurology",
+    "Orthopedics",
+    "Pediatrics",
+    "Dermatology",
   ]
 
-  const onChangeQuery = (val: string) => {
-    setSearchQuery(val)
-    if (val.trim()) {
-      const match = commonLocations.filter(loc => loc.toLowerCase().includes(val.toLowerCase()))
-      setSuggestions(match.slice(0, 5))
-    } else {
-      setSuggestions([])
+  const parseFee = (fee: string) => {
+    const m = /\d+/.exec(fee)
+    return m ? Number(m[0]) : 999
+  }
+  const parseExp = (exp: string) => {
+    const m = /\d+/.exec(exp)
+    return m ? Number(m[0]) : 0
+  }
+
+  const applySortAndFilter = (list: Doctor[]) => {
+    let out = list.filter((d) => {
+      if (hindiOnly && !d.languages.includes("Hindi")) return false
+      if (bengaliOnly && !d.languages.includes("Bengali")) return false
+      return true
+    })
+    if (sortBy === "rating") out = [...out].sort((a, b) => b.rating - a.rating)
+    else if (sortBy === "fee") out = [...out].sort((a, b) => parseFee(a.consultationFee) - parseFee(b.consultationFee))
+    else if (sortBy === "experience") out = [...out].sort((a, b) => parseExp(b.experience) - parseExp(a.experience))
+    return out
+  }
+
+  const performSearch = React.useCallback((overrideQuery?: string) => {
+    const q = (overrideQuery ?? "").trim()
+    if (!q) {
+      setFilteredDoctors(sampleDoctors)
+      setSelectedSpecialty(null)
+      return
     }
-  }
 
-  const pickSuggestion = (s: string) => {
-    setSearchQuery(s)
-    setSuggestions([])
-    handleSearch(s)
-  }
-
-  const handleSpecialtyClick = (specialtyName: string) => {
-    setSelectedSpecialty(specialtyName)
-    let specialtyDoctors = sampleDoctors.filter((doctor) => doctor.specialty === specialtyName)
-    
-    // If no local doctors for this specialty, generate mock ones
-    if (specialtyDoctors.length === 0) {
-      const locationName = "India"
-      specialtyDoctors = [
-        {
-          id: `mock-spec-1-${Date.now()}`,
-          name: `Dr. Amit Bhatia`,
-          specialty: specialtyName,
-          qualification: `MD ${specialtyName}`,
-          experience: "12 years",
-          rating: 4.8,
-          reviews: 145,
-          location: locationName,
-          hospital: `Specialty Clinic ${locationName}`,
-          consultationFee: "₹800-1200",
-          availability: "Mon-Sat 10AM-6PM",
-          languages: ["English", "Hindi"],
-          image: "/placeholder-user.jpg",
-          phone: "+919876543000",
-          googleUrl: `https://www.google.com/search?q=${specialtyName}+in+${locationName}`
-        },
-        {
-          id: `mock-spec-2-${Date.now()}`,
-          name: `Dr. Neha Kapoor`,
-          specialty: specialtyName,
-          qualification: `MS ${specialtyName}`,
-          experience: "9 years",
-          rating: 4.6,
-          reviews: 88,
-          location: locationName,
-          hospital: `Care Hospital ${locationName}`,
-          consultationFee: "₹600-900",
-          availability: "Tue-Sun 9AM-4PM",
-          languages: ["English", "Hindi"],
-          image: "/placeholder-user.jpg",
-          phone: "+919876543001",
-          googleUrl: `https://www.google.com/search?q=${specialtyName}+in+${locationName}`
-        }
-      ]
-    }
-    
-    setFilteredDoctors(specialtyDoctors)
-  }
-
-  const handleSearch = (overrideQuery?: string) => {
-    const q = overrideQuery || searchQuery
-    if (!q.trim()) return
-
-    setIsSearching(true)
     let results = sampleDoctors.filter(
-      (doctor) =>
-        doctor.name.toLowerCase().includes(q.toLowerCase()) ||
-        doctor.specialty.toLowerCase().includes(q.toLowerCase()) ||
-        doctor.hospital.toLowerCase().includes(q.toLowerCase()) ||
-        doctor.location.toLowerCase().includes(q.toLowerCase()),
+      (d) =>
+        d.name.toLowerCase().includes(q.toLowerCase()) ||
+        d.specialty.toLowerCase().includes(q.toLowerCase()) ||
+        d.hospital.toLowerCase().includes(q.toLowerCase()) ||
+        d.location.toLowerCase().includes(q.toLowerCase()),
     )
-    
-    // Fallback: Generate mock doctors for all-India support if no local matches found
-    if (results.length === 0 && q.trim().length > 1) {
-      results = generateMockDoctors(q.trim())
+
+    if (results.length === 0 && q.length > 1) {
+      results = generateMockDoctors(q)
     }
 
     setFilteredDoctors(results)
     setSelectedSpecialty(null)
-    setIsSearching(false)
-
-    // Auto-scroll to results
     setTimeout(() => {
-      doctorsRef.current?.scrollIntoView({ behavior: "smooth" })
-    }, 150)
+      doctorsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }, 100)
+  }, [])
+
+  const handleSearch = (overrideQuery?: string) => {
+    performSearch(overrideQuery ?? searchQuery)
+  }
+
+  useEffect(() => {
+    const q = searchParams.get("q")
+    if (q) {
+      setSearchQuery(q)
+      performSearch(q)
+    }
+  }, [searchParams, performSearch])
+
+  const handleSpecialtyClick = (name: string) => {
+    if (selectedSpecialty === name) {
+      setSelectedSpecialty(null)
+      setFilteredDoctors(sampleDoctors.slice(0, 6))
+      return
+    }
+    setSelectedSpecialty(name)
+    const matches = sampleDoctors.filter((d) => d.specialty === name)
+    setFilteredDoctors(matches.length > 0 ? matches : generateMockDoctors(name))
+  }
+
+  const visibleDoctors = applySortAndFilter(filteredDoctors)
+
+  const openBooking = (doc: Doctor) => {
+    const existing = bookedSlots[doc.id]
+    const initialSlot = existing?.iso || presetDate(1, 10)
+    setBookingInitialSlot(initialSlot)
+    setSelectedSlotIso(initialSlot)
+    setPatientName(existing?.patient ?? "")
+    setPatientPhone(existing?.phone ?? "")
+    setVisitMode(existing?.mode ?? "in-person")
+    setNameError(false)
+    setBookingDoctor(doc)
+  }
+
+  useEffect(() => {
+    if (bookingDoctor) {
+      reelController.setValue(bookingInitialSlot)
+    }
+  }, [bookingDoctor, bookingInitialSlot, reelController])
+
+  const applyPresetSlot = (daysAhead: number, hour: number) => {
+    const next = presetDate(daysAhead, hour)
+    setSelectedSlotIso(next)
+    reelController.setValue(next)
+  }
+
+  const cancelBooking = (docId: string, docName: string) => {
+    setBookedSlots((prev) => {
+      const copy = { ...prev }
+      delete copy[docId]
+      return copy
+    })
+    toast.info(`Cancelled appointment with ${docName}`)
+  }
+
+  const confirmBooking = async () => {
+    if (!bookingDoctor) return
+    if (!patientName.trim()) {
+      setNameError(true)
+      nameFieldRef.current?.querySelector("input")?.focus()
+      toast.warning("Please enter your name before confirming")
+      throw new Error("Patient name is required")
+    }
+
+    await new Promise((r) => setTimeout(r, 350))
+    const activeIso = selectedSlotIso || reelController.getValue() || bookingInitialSlot
+    const formattedWhen = activeIso
+      ? new Date(activeIso).toLocaleString(undefined, {
+          weekday: "short",
+          month: "short",
+          day: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "Next available slot"
+
+    const docId = bookingDoctor.id
+    const docName = bookingDoctor.name
+    setBookedSlots((prev) => ({
+      ...prev,
+      [docId]: {
+        when: formattedWhen,
+        iso: activeIso,
+        mode: visitMode ?? "in-person",
+        patient: patientName.trim(),
+        phone: patientPhone.trim(),
+      },
+    }))
+
+    setBookingDoctor(null)
+    toast.success(`Appointment confirmed with ${docName}`, {
+      description: `${formattedWhen} (${visitMode ?? "in-person"})`,
+      action: {
+        label: "Cancel",
+        onAction: () => cancelBooking(docId, docName),
+      },
+    })
   }
 
   return (
-    <div className="min-h-screen bg-transparent overflow-hidden">
+    <div className="min-h-screen bg-transparent text-foreground">
       <Navbar />
 
-      <motion.main
-        variants={staggerContainer}
-        initial="hidden"
-        animate="visible"
-        className="container mx-auto p-4 space-y-6"
-      >
-        <motion.header variants={fadeIn} className="space-y-3">
-          <h1 className="text-[26px] font-[450] text-[#17191c] tracking-[-0.23px]">Doctors & Hospitals</h1>
-          <div className="flex gap-2 relative w-full">
-            <div className="flex-1 relative">
-              <Input
-                placeholder="Search doctors by specialty or city..."
+      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-10 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-14 space-y-12">
+        {/* Header & Search */}
+        <header className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface/85 p-6 shadow-sm backdrop-blur-md sm:p-8">
+          <ArchitecturalGrid cols={13} rows={5} className="opacity-45" />
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="mb-2 inline-flex items-center gap-2">
+                <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-violet-600 px-2.5 text-xs font-semibold text-white">
+                  <span aria-hidden="true" className="size-1.5 rounded-full bg-violet-200" />
+                  17+
+                </span>
+                <span className="text-xs font-medium text-muted-foreground">Specialists & Instant Slot Booking</span>
+              </div>
+              <h1 className="font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
+                Doctors & Hospitals
+              </h1>
+            </div>
+
+            {/* Filter & Sort GlassMenu */}
+            <GlassMenu>
+              <GlassMenuTrigger className="h-10 gap-2 px-4 text-sm">
+                <SlidersHorizontal />
+                Filter &amp; Sort
+              </GlassMenuTrigger>
+              <GlassMenuContent align="end" className="min-w-56 dark:text-white">
+                <GlassMenuGroup>
+                  <GlassMenuLabel>Sort Doctors By</GlassMenuLabel>
+                  <GlassMenuRadioGroup value={sortBy} onValueChange={(v) => setSortBy(v as typeof sortBy)}>
+                    <GlassMenuRadioItem value="rating">Highest Rating</GlassMenuRadioItem>
+                    <GlassMenuRadioItem value="fee">Lowest Fee</GlassMenuRadioItem>
+                    <GlassMenuRadioItem value="experience">Most Experienced</GlassMenuRadioItem>
+                  </GlassMenuRadioGroup>
+                </GlassMenuGroup>
+                <GlassMenuSeparator />
+                <GlassMenuGroup>
+                  <GlassMenuLabel>Languages</GlassMenuLabel>
+                  <GlassMenuCheckboxItem value="hindi" checked={hindiOnly} onCheckedChange={setHindiOnly}>
+                    Speaks Hindi
+                  </GlassMenuCheckboxItem>
+                  <GlassMenuCheckboxItem value="bengali" checked={bengaliOnly} onCheckedChange={setBengaliOnly}>
+                    Speaks Bengali
+                  </GlassMenuCheckboxItem>
+                </GlassMenuGroup>
+              </GlassMenuContent>
+            </GlassMenu>
+          </div>
+
+          <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <GlassInput
+                size="lg"
                 value={searchQuery}
-                onChange={(e) => onChangeQuery(e.target.value)}
+                onValueChange={(val) => {
+                  setSearchQuery(val)
+                  setSuggestions(
+                    val.trim()
+                      ? commonLocations.filter((l) => l.toLowerCase().includes(val.toLowerCase())).slice(0, 5)
+                      : [],
+                  )
+                }}
+                start={<Search className="size-4" />}
+                placeholder="Search doctors by specialty, hospital, or city (Kolkata, Mumbai, Delhi...)"
+                clearLabel="Clear doctor search"
                 className="w-full"
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
@@ -812,13 +760,17 @@ export default function DoctorsPage() {
                 }}
               />
               {suggestions.length > 0 && (
-                <div className="absolute z-10 mt-2 w-full rounded-md border bg-white shadow">
+                <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover/95 shadow-lg backdrop-blur-xl">
                   {suggestions.map((s) => (
                     <button
                       key={s}
                       type="button"
-                      className="w-full text-left px-3 py-2 hover:bg-[#fafafb] text-sm"
-                      onClick={() => pickSuggestion(s)}
+                      onClick={() => {
+                        setSearchQuery(s)
+                        setSuggestions([])
+                        handleSearch(s)
+                      }}
+                      className="block w-full px-4 py-2.5 text-left text-sm text-foreground hover:bg-muted"
                     >
                       {s}
                     </button>
@@ -826,172 +778,381 @@ export default function DoctorsPage() {
                 </div>
               )}
             </div>
-            <Button onClick={() => handleSearch()} disabled={isSearching}>
-              {isSearching ? (
-                <>
-                  <Search className="h-4 w-4 mr-2 animate-spin" />
-                  Searching...
-                </>
-              ) : (
-                <>
-                  <Search className="h-4 w-4 mr-2" />
-                  Search
-                </>
-              )}
-            </Button>
-          </div>
-        </motion.header>
 
+            <GlassActionButton
+              size="lg"
+              material="tinted"
+              className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+              pendingLabel="Finding"
+              successLabel="Found"
+              resetAfter={1000}
+              onAction={() => handleSearch()}
+            >
+              Find Doctors
+            </GlassActionButton>
+          </div>
+        </header>
+
+        {/* Browse by Specialty */}
         <section>
-          <h2 className="text-[20px] font-[450] text-[#17191c] mb-3">Top Hospitals</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="mb-6 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">Browse by Specialty</h2>
+            {selectedSpecialty && (
+              <GlassButton size="sm" onClick={() => handleSpecialtyClick(selectedSpecialty)} icon={<X />} iconPosition="start">
+                Clear {selectedSpecialty}
+              </GlassButton>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {specialties.map((spec) => {
+              const active = selectedSpecialty === spec.name
+              return (
+                <button
+                  key={spec.name}
+                  type="button"
+                  onClick={() => handleSpecialtyClick(spec.name)}
+                  className={`press flex items-center gap-4 rounded-2xl border p-5 text-left transition-all ${
+                    active
+                      ? "border-foreground bg-foreground text-background shadow-md"
+                      : "border-border bg-surface/85 text-foreground hover:bg-muted/70"
+                  }`}
+                >
+                  <span
+                    className={`flex size-11 shrink-0 items-center justify-center rounded-xl ${
+                      active ? "bg-background/15 text-background" : "bg-muted text-foreground"
+                    }`}
+                  >
+                    {spec.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium">{spec.name}</span>
+                    <span className={`block text-xs ${active ? "opacity-80" : "text-muted-foreground"}`}>
+                      {spec.description}
+                    </span>
+                  </span>
+                  <ChevronDown className={`size-4 shrink-0 transition-transform ${active ? "rotate-180" : ""}`} />
+                </button>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* Doctors Results */}
+        <section ref={doctorsRef}>
+          <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="font-serif text-2xl tracking-tight text-foreground sm:text-3xl">
+              {selectedSpecialty ? `${selectedSpecialty} Specialists` : searchQuery ? `Results for "${searchQuery}"` : "Featured Specialists"}
+            </h2>
+            <Badge variant="secondary" className="rounded-full px-3 py-1">
+              {visibleDoctors.length} doctor{visibleDoctors.length === 1 ? "" : "s"}
+            </Badge>
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            {visibleDoctors.map((doc) => {
+              const booked = bookedSlots[doc.id]
+              return (
+                <div
+                  key={doc.id}
+                  className="flex flex-col justify-between gap-5 rounded-3xl border border-border bg-surface/90 p-6 shadow-sm backdrop-blur-md"
+                >
+                  <div className="flex items-start gap-4">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={doc.image || "/placeholder-user.jpg"}
+                      alt={doc.name}
+                      className="size-16 shrink-0 rounded-full object-cover border border-border"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-serif text-xl text-foreground">{doc.name}</h3>
+                          <p className="text-xs text-muted-foreground">{doc.qualification}</p>
+                        </div>
+                        <div className="flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs font-semibold">
+                          <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                          <span>{doc.rating}</span>
+                          <span className="text-muted-foreground">({doc.reviews})</span>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 text-sm text-muted-foreground">
+                        <p className="flex items-center gap-2">
+                          <Stethoscope className="size-3.5 shrink-0" />
+                          <span>
+                            {doc.specialty} • {doc.experience}
+                          </span>
+                        </p>
+                        <p className="flex items-center gap-2">
+                          <Building2 className="size-3.5 shrink-0" />
+                          <span>{doc.hospital}</span>
+                        </p>
+                        <p className="flex items-center gap-2">
+                          <MapPin className="size-3.5 shrink-0" />
+                          <span>{doc.location}</span>
+                        </p>
+                        <p className="flex items-center gap-2">
+                          <Clock className="size-3.5 shrink-0" />
+                          <span>{doc.availability}</span>
+                        </p>
+                      </div>
+
+                      <div className="mt-3 flex flex-wrap gap-1.5">
+                        {doc.languages.map((lang) => (
+                          <Badge key={lang} variant="outline" className="rounded-full text-xs">
+                            {lang}
+                          </Badge>
+                        ))}
+                        {booked && (
+                          <Badge className="rounded-full bg-emerald-600 text-white text-xs">
+                            Booked: {booked.when}
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                    <div>
+                      <p className="text-xs text-muted-foreground">Consultation Fee</p>
+                      <p className="text-lg font-semibold text-foreground">{doc.consultationFee}</p>
+                    </div>
+
+                    <GlassButtonGroup aria-label={`Actions for ${doc.name}`} size="md" className="max-w-full flex-wrap">
+                      <GlassButtonGroup
+                        size="md"
+                        className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                      >
+                        <GlassButtonGroupItem onClick={() => openBooking(doc)}>
+                          <Calendar />
+                          {booked ? "Reschedule" : "Book"}
+                        </GlassButtonGroupItem>
+                      </GlassButtonGroup>
+                      <GlassDropdownMenu>
+                        <GlassButtonGroup size="md">
+                          <GlassButtonGroupItem asChild>
+                            <a href={`tel:${doc.phone}`}>
+                              <Phone />
+                              Call
+                            </a>
+                          </GlassButtonGroupItem>
+                          <GlassButtonGroupItem asChild>
+                            <a href={doc.googleUrl} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink />
+                              Maps
+                            </a>
+                          </GlassButtonGroupItem>
+                          <GlassDropdownMenuTrigger asChild>
+                            <GlassButtonGroupItem aria-label={`More options for ${doc.name}`}>
+                              <MoreHorizontal />
+                            </GlassButtonGroupItem>
+                          </GlassDropdownMenuTrigger>
+                        </GlassButtonGroup>
+                        <GlassDropdownMenuContent align="end" className="dark:text-white">
+                          <GlassDropdownMenuItem
+                            onSelect={() => {
+                              navigator.clipboard?.writeText(`${doc.name} — ${doc.hospital}, ${doc.location} (${doc.phone})`)
+                              toast.success("Clinic details copied", { description: `${doc.hospital}, ${doc.location}` })
+                            }}
+                          >
+                            <Copy />
+                            Copy clinic details
+                          </GlassDropdownMenuItem>
+                          <GlassDropdownMenuItem onSelect={() => window.open(`tel:${doc.phone}`, "_self")}>
+                            <Phone />
+                            Call {doc.phone}
+                          </GlassDropdownMenuItem>
+                          <GlassDropdownMenuSeparator />
+                          <GlassDropdownMenuItem onSelect={() => window.open(doc.googleUrl, "_blank", "noopener,noreferrer")}>
+                            <MapPin />
+                            Directions in Maps
+                          </GlassDropdownMenuItem>
+                          {booked && (
+                            <>
+                              <GlassDropdownMenuSeparator />
+                              <GlassDropdownMenuItem
+                                destructive
+                                onSelect={() => cancelBooking(doc.id, doc.name)}
+                              >
+                                <X />
+                                Cancel Appointment
+                              </GlassDropdownMenuItem>
+                            </>
+                          )}
+                        </GlassDropdownMenuContent>
+                      </GlassDropdownMenu>
+                    </GlassButtonGroup>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+
+        {/* Top Hospitals */}
+        <section>
+          <h2 className="mb-5 font-serif text-2xl tracking-tight text-foreground sm:text-3xl">Top Hospitals</h2>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {hospitals.map((h) => (
               <a
                 key={h.name}
                 href={h.googleUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="transition-transform hover:scale-105"
+                className="press group overflow-hidden rounded-3xl border border-border bg-surface/90 shadow-sm transition-shadow hover:shadow-md"
               >
-                <Card className="overflow-hidden cursor-pointer hover:shadow-[0_0_0_1px_rgba(4,23,43,0.05),_0_8px_40px_0_rgba(0,0,0,0.1)]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={h.image || "/placeholder.svg"}
-                    alt={`${h.name} in ${h.city}`}
-                    className="w-full h-40 object-cover bg-muted rounded-t-3xl"
-                  />
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{h.name}</CardTitle>
-                  </CardHeader>
-                  <CardContent className="text-sm text-muted-foreground -mt-2">{h.city}</CardContent>
-                </Card>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={h.image || "/placeholder.svg"}
+                  alt={`${h.name} in ${h.city}`}
+                  className="h-40 w-full object-cover bg-muted"
+                />
+                <div className="p-4">
+                  <p className="font-medium text-foreground group-hover:underline">{h.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{h.city}</p>
+                </div>
               </a>
             ))}
           </div>
         </section>
 
-        {/* Specialties Section */}
-        <div className="mb-8">
-          <h3 className="text-2xl sm:text-3xl md:text-[44px] font-normal font-serif text-[#17191c] tracking-[-0.66px] mb-6">Browse by Specialty</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {specialties.map((specialty) => {
-              const isSelected = selectedSpecialty === specialty.name;
-              return (
-                <Card
-                  key={specialty.name}
-                  className={`transition-all duration-300 ${isSelected ? 'md:col-span-2 lg:col-span-3 ring-2 ring-[#17191c]' : 'cursor-pointer hover:shadow-md'}`}
-                  onClick={() => !isSelected && handleSpecialtyClick(specialty.name)}
-                >
-                  <CardContent className="p-6">
-                    <div className="flex items-center space-x-4">
-                      <div className={`p-3 rounded-lg ${specialty.color}`}>{specialty.icon}</div>
-                      <div className="flex-1">
-                        <h4 className="font-[450] text-lg text-[#17191c]">{specialty.name}</h4>
-                        <p className="text-sm text-[#777b86]">{specialty.description}</p>
-                      </div>
-                      {isSelected ? (
-                        <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); setSelectedSpecialty(null); }}>
-                          <X className="h-4 w-4" />
-                        </Button>
-                      ) : (
-                        <ChevronDown className="h-5 w-5 text-[#a3a6af]" />
-                      )}
-                    </div>
-                    
-                    {isSelected && (
-                      <motion.div 
-                        initial={{ opacity: 0, height: 0 }}
-                        animate={{ opacity: 1, height: "auto" }}
-                        className="mt-6 pt-6 border-t border-[#ececec]"
-                      >
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          {filteredDoctors.map(doctor => (
-                            <DoctorCard key={doctor.id} doctor={doctor} />
-                          ))}
-                        </div>
-                      </motion.div>
-                    )}
-                  </CardContent>
-                </Card>
-              )
-            })}
+        {/* Emergency Quick Cards */}
+        <section className="rounded-3xl border border-border bg-surface/85 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="font-serif text-2xl text-foreground">Emergency Medical Services</h2>
+              <p className="text-sm text-muted-foreground">Direct helplines available 24/7 across India.</p>
+            </div>
+            <div className="flex flex-wrap gap-3">
+              <GlassButton asChild material="tinted" className="bg-rose-600 text-white" icon={<Phone />} iconPosition="start">
+                <a href="tel:102">102 Ambulance</a>
+              </GlassButton>
+              <GlassButton asChild material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Phone />} iconPosition="start">
+                <a href="tel:108">108 Emergency</a>
+              </GlassButton>
+              <GlassButton onClick={openEmergency}>More Helplines</GlassButton>
+            </div>
           </div>
-        </div>
+        </section>
+      </main>
 
-        {/* Global Search Results Section */}
-        <div ref={doctorsRef}>
-          {searchQuery && !selectedSpecialty && filteredDoctors.length > 0 && (
-            <div className="mb-8">
-              <div className="flex items-center justify-between mb-6">
-                <h3 className="text-2xl font-bold text-gray-900">
-                  Search Results
-                </h3>
-                <Badge variant="outline" className="bg-[#f2f2f3] text-[#17191c] border-none">
-                  {filteredDoctors.length} doctor{filteredDoctors.length !== 1 ? "s" : ""} found
-                </Badge>
+      {/* Appointment Booking GlassDialog featuring GlassDateReel + SlideToConfirm */}
+      <GlassDialog open={Boolean(bookingDoctor)} onOpenChange={(open) => !open && setBookingDoctor(null)}>
+        <GlassDialogContent className="w-[min(34rem,calc(100%-2rem))]">
+          <GlassDialogTitle>
+            Book with {bookingDoctor?.name}
+          </GlassDialogTitle>
+          <GlassDialogDescription>
+            {bookingDoctor?.specialty} • {bookingDoctor?.hospital} ({bookingDoctor?.consultationFee})
+          </GlassDialogDescription>
+
+          <div className="flex min-h-0 max-h-[52vh] flex-col gap-4 overflow-y-auto px-1 py-1">
+            <div ref={nameFieldRef} className="shrink-0">
+              <Field invalid={nameError} className="relative">
+                <FieldLabel className="mb-1.5 block text-sm font-medium text-foreground">
+                  Patient Name
+                </FieldLabel>
+                <GlassInput
+                  size="lg"
+                  value={patientName}
+                  onValueChange={(v) => {
+                    setPatientName(v)
+                    if (v.trim()) setNameError(false)
+                  }}
+                  placeholder="Enter patient full name"
+                  className="w-full"
+                />
+                <div className="mt-1">
+                  <GlassInputError match={nameError}>Patient name is required.</GlassInputError>
+                </div>
+              </Field>
+            </div>
+
+            <div className="grid shrink-0 items-start gap-3 sm:grid-cols-2">
+              <Field className="relative">
+                <FieldLabel className="mb-2 block text-sm font-medium text-foreground">
+                  Phone Number
+                </FieldLabel>
+                <GlassInput
+                  size="lg"
+                  type="tel"
+                  value={patientPhone}
+                  onValueChange={setPatientPhone}
+                  placeholder="+91 98..."
+                  className="w-full"
+                />
+              </Field>
+              <GlassSelect
+                label="Visit Type"
+                options={VISIT_MODES}
+                value={visitMode}
+                onValueChange={setVisitMode}
+                className="w-full"
+              />
+            </div>
+
+            <div className="shrink-0 rounded-2xl bg-current/5 p-3">
+              <p className="mb-2 text-center text-xs font-semibold uppercase tracking-wider opacity-70">
+                Select Appointment Date & Time
+              </p>
+              <div className="flex justify-center">
+                <GlassDateReel
+                  key={bookingDoctor?.id ?? "none"}
+                  aria-label="Appointment date and time"
+                  controller={reelController}
+                  defaultValue={bookingInitialSlot}
+                  minuteStep={15}
+                  onValueChange={setSelectedSlotIso}
+                />
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {filteredDoctors.map((doctor) => (
-                  <DoctorCard key={doctor.id} doctor={doctor} />
-                ))}
+              <div className="mt-3 flex flex-wrap justify-center gap-2">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-neutral-200 text-neutral-900 hover:bg-neutral-300 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
+                  onClick={() => applyPresetSlot(0, 17)}
+                >
+                  Today 5 PM
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-neutral-200 text-neutral-900 hover:bg-neutral-300 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
+                  onClick={() => applyPresetSlot(1, 10)}
+                >
+                  Tomorrow 10 AM
+                </GlassButton>
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="bg-neutral-200 text-neutral-900 hover:bg-neutral-300 dark:bg-neutral-800 dark:text-white dark:hover:bg-neutral-700"
+                  onClick={() => applyPresetSlot(2, 11)}
+                >
+                  In 2 Days 11 AM
+                </GlassButton>
               </div>
             </div>
-          )}
-        </div>
+          </div>
 
+          <GlassSlideToConfirm
+            size="md"
+            className="shrink-0"
+            fillClassName="bg-[#0a6cff] text-white"
+            pendingLabel="Booking slot"
+            successLabel="Confirmed"
+            errorLabel="Enter patient name"
+            onConfirm={confirmBooking}
+          >
+            Slide to confirm booking
+          </GlassSlideToConfirm>
 
+          <GlassDialogFooter>
+            <GlassDialogClose>Cancel</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
 
-        {/* Emergency Section */}
-        <Card className="border-[#ececec] bg-[#fafafb]">
-          <CardHeader>
-            <CardTitle className="flex items-center text-[#17191c]">
-              <Phone className="h-5 w-5 mr-2" />
-              Emergency Medical Services
-            </CardTitle>
-            <CardDescription className="text-[#777b86]">
-              For medical emergencies, contact these services immediately
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="text-center p-4 bg-white rounded-2xl border border-[#ececec]">
-                <p className="font-[450] text-[#17191c]">Ambulance</p>
-                <p className="text-2xl font-[500] text-[#17191c]">102</p>
-                <Button
-                  size="sm"
-                  className="mt-2 bg-[#17191c] hover:bg-[#17191c]/90 text-white rounded-full"
-                  onClick={() => window.open("tel:102", "_self")}
-                >
-                  Call Now
-                </Button>
-              </div>
-              <div className="text-center p-4 bg-white rounded-2xl border border-[#ececec]">
-                <p className="font-[450] text-[#17191c]">Emergency Services</p>
-                <p className="text-2xl font-[500] text-[#17191c]">108</p>
-                <Button
-                  size="sm"
-                  className="mt-2 bg-[#17191c] hover:bg-[#17191c]/90 text-white rounded-full"
-                  onClick={() => window.open("tel:108", "_self")}
-                >
-                  Call Now
-                </Button>
-              </div>
-              <div className="text-center p-4 bg-white rounded-2xl border border-[#ececec]">
-                <p className="font-[450] text-[#17191c]">Police Emergency</p>
-                <p className="text-2xl font-[500] text-[#17191c]">100</p>
-                <Button
-                  size="sm"
-                  className="mt-2 bg-[#17191c] hover:bg-[#17191c]/90 text-white rounded-full"
-                  onClick={() => window.open("tel:100", "_self")}
-                >
-                  Call Now
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </motion.main>
+      <SiteFooter />
     </div>
   )
 }

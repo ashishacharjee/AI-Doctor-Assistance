@@ -1,5 +1,6 @@
 'use client'
 import React, { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { cn } from '@/lib/utils'
@@ -53,18 +54,18 @@ export function StaggeredGrid({ className, showFooter = true }: StaggeredGridPro
             {/* Developer Text — static */}
             <section className="grid place-items-center w-full relative pt-20 pb-8">
                 <div className="max-w-3xl mx-auto space-y-6 text-center px-4">
-                    <div className="inline-flex items-center bg-[#f2f2f3] px-4 py-2 rounded-full">
-                        <span className="text-sm font-medium text-[#17191c] flex">
+                    <div className="inline-flex items-center bg-muted px-4 py-2 rounded-full border border-border">
+                        <span className="text-sm font-medium text-foreground flex">
                             Developed by
                         </span>
                     </div>
 
-                    <h2 className="text-[32px] md:text-[56px] font-normal font-serif text-[#17191c] leading-tight tracking-tight flex flex-wrap justify-center">
+                    <h2 className="text-[32px] md:text-[56px] font-normal font-serif text-foreground leading-tight tracking-tight flex flex-wrap justify-center">
                         Ashish Chandra Acharjee
                     </h2>
 
-                    <p className="text-[17px] md:text-[20px] text-[#777b86] leading-relaxed italic flex flex-wrap justify-center">
-                        "Empowering better health decisions through accessible, intelligent AI guidance—available whenever you need it."
+                    <p className="text-[17px] md:text-[20px] text-muted-foreground leading-relaxed italic flex flex-wrap justify-center">
+                        &ldquo;Empowering better health decisions through accessible, intelligent AI guidance—available whenever you need it.&rdquo;
                     </p>
                 </div>
             </section>
@@ -81,27 +82,32 @@ export function StaggeredGrid({ className, showFooter = true }: StaggeredGridPro
                             <figure
                                 key={app.label}
                                 data-col={i}
-                                onClick={() => window.open(app.href, '_blank')}
-                                className="grid__item m-0 relative z-10 group cursor-pointer h-[160px] sm:h-[200px]"
+                                className="grid__item m-0 relative z-10 h-[160px] sm:h-[200px]"
                             >
-                                <div className="w-full h-full rounded-xl overflow-hidden shadow-sm border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-950 flex items-center justify-center transition-all duration-500 ease-out group-hover:scale-105 group-hover:shadow-xl group-hover:border-transparent">
-                                    {/* Hover overlay */}
-                                    <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/80 to-black opacity-0 group-hover:opacity-100 transition-opacity duration-500 z-0 rounded-xl" />
+                                <a
+                                    href={app.href}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`${app.label} (${app.subtitle})`}
+                                    className="group relative flex h-full w-full cursor-pointer items-center justify-center overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100 shadow-sm outline-none transition-all duration-500 ease-out hover:scale-105 hover:border-transparent hover:shadow-xl focus-visible:scale-105 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:shadow-xl dark:border-zinc-800 dark:bg-zinc-950"
+                                >
+                                    {/* Hover / Focus overlay */}
+                                    <div className="absolute inset-0 z-0 rounded-xl bg-gradient-to-b from-black/40 via-black/80 to-black opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-visible:opacity-100" />
 
                                     {/* Content */}
                                     <div className="relative z-10 flex flex-col items-center justify-center gap-3">
-                                        <Icon className="w-8 h-8 text-zinc-400 dark:text-zinc-500 transition-all duration-300 group-hover:text-white group-hover:scale-110" />
+                                        <Icon className="h-8 w-8 text-zinc-700 transition-all duration-300 group-hover:scale-110 group-hover:text-white group-focus-visible:scale-110 group-focus-visible:text-white dark:text-zinc-400" />
 
-                                        <div className="text-center opacity-0 group-hover:opacity-100 translate-y-2 group-hover:translate-y-0 transition-all duration-300 delay-75">
-                                            <span className="block text-[10px] font-medium text-white/90 uppercase tracking-wider mb-0.5">
+                                        <div className="text-center transition-all duration-300 group-hover:-translate-y-0.5 group-focus-visible:-translate-y-0.5">
+                                            <span className="mb-0.5 block text-[10px] font-medium uppercase tracking-wider text-zinc-600 transition-colors duration-300 group-hover:text-white/90 group-focus-visible:text-white/90 dark:text-zinc-400">
                                                 {app.subtitle}
                                             </span>
-                                            <span className="block text-sm font-bold text-white tracking-tight">
+                                            <span className="block text-sm font-bold tracking-tight text-zinc-900 transition-colors duration-300 group-hover:text-white group-focus-visible:text-white dark:text-zinc-100">
                                                 {app.label}
                                             </span>
                                         </div>
                                     </div>
-                                </div>
+                                </a>
                             </figure>
                         )
                     })}
@@ -119,9 +125,9 @@ export function StaggeredGrid({ className, showFooter = true }: StaggeredGridPro
                     >
                         @ashishacharjee
                     </a>
-                    <a href="/" className="hover:opacity-60 transition-opacity">
+                    <Link href="/" className="hover:opacity-60 transition-opacity">
                         AI Doctor Assistance
-                    </a>
+                    </Link>
                 </footer>
             )}
         </div>

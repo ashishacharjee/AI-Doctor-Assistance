@@ -42,7 +42,7 @@ function generateBrain(i: number, total: number, w: number, h: number): [number,
   const angle = Math.random() * Math.PI * 2
   const r = Math.sqrt(Math.random()) * radius
   let x = cx + Math.cos(angle) * r
-  let y = cy + Math.sin(angle) * r * 0.75
+  const y = cy + Math.sin(angle) * r * 0.75
   // Create sulcus (central gap)
   if (Math.abs(x - cx) < radius * 0.08) {
     x += (x > cx ? radius * 0.15 : -radius * 0.15)

@@ -579,10 +579,10 @@ export async function POST(req: Request) {
   let fallbackMsg = "hello"
 
   try {
-    const body = await req.json().catch(() => ({}))
+    const body = (await req.json().catch(() => ({}))) as Record<string, unknown>
 
-    const rawMessage: unknown = (body as any)?.message
-    const rawHistory: unknown = (body as any)?.history ?? (body as any)?.chatHistory ?? []
+    const rawMessage: unknown = body?.message
+    const rawHistory: unknown = body?.history ?? body?.chatHistory ?? []
 
     if (typeof rawMessage !== "string" || rawMessage.trim().length === 0) {
       console.warn("[chat-doctor] Invalid message payload")
@@ -611,23 +611,23 @@ export async function POST(req: Request) {
     })
 
     const hasOpenAI = Boolean(openaiKey)
-    const hasGoogle = Boolean(googleKey)
 
     // Build short conversation context
     const conversation = history
       .slice(-8)
-      .map((m: any) => {
-        const role = m?.type ?? m?.role
-        const content = typeof m?.content === "string" ? m.content : ""
+      .map((m: unknown) => {
+        const msg = m && typeof m === "object" ? (m as { type?: unknown; role?: unknown; content?: unknown }) : {}
+        const role = msg.type ?? msg.role
+        const content = typeof msg.content === "string" ? msg.content : ""
         return `${role === "user" ? "User" : "Assistant"}: ${content}`
       })
       .join("\n")
 
     // Choose model (OpenAI preferred)
     let aiStatus = "Google"
-    let model: any
+    let model: Parameters<typeof generateText>[0]["model"]
     if (hasOpenAI) {
-      model = openai("gpt-4o-mini") as any
+      model = openai("gpt-4o-mini") as unknown as Parameters<typeof generateText>[0]["model"]
       aiStatus = "OpenAI"
     } else {
       const google = createGoogleGenerativeAI({ apiKey: googleKey })
@@ -692,13 +692,14 @@ Format your answers logically, similarly to the example above. Ensure you use ma
       },
       { status: 200 },
     )
-  } catch (err: any) {
+  } catch (err: unknown) {
     const totalMs = Date.now() - reqStart
+    const errorObj = err instanceof Error ? err : null
     console.error("[chat-doctor] Error", {
       totalMs,
-      name: err?.name,
-      message: err?.message,
-      stack: err?.stack?.split("\\n")?.slice(0, 3)?.join(" | "),
+      name: errorObj?.name,
+      message: errorObj?.message,
+      stack: errorObj?.stack?.split("\\n")?.slice(0, 3)?.join(" | "),
     })
     
     // In case of API failure or timeout, fallbackMsg holds the user's message

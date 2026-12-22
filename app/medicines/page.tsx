@@ -1,65 +1,76 @@
 "use client"
 
-import type React from "react"
-
-import { useEffect, useRef, useState, Suspense } from "react"
-import Link from "next/link"
+import React, { Suspense, useEffect, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { Badge } from "@/components/ui/badge"
-import { Input } from "@/components/ui/input"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Stethoscope, Search, Camera, Upload, Pill, AlertTriangle, Star, Home, Users, Activity, ShoppingCart, Loader2, CheckCircle } from 'lucide-react'
+import {
+  Activity,
+  AlertTriangle,
+  Camera,
+  CheckCircle,
+  Loader2,
+  Pill,
+  Search,
+  ShoppingCart,
+  Star,
+  Upload,
+} from "lucide-react"
+import {
+  GlassActionButton,
+  GlassButton,
+  GlassCard,
+  GlassTabs,
+} from "@/components/liquid-glass"
+import { GlassInput, GlassInputError } from "@/components/liquid-glass/glass-input"
+import { GlassSelect } from "@/components/liquid-glass/glass-select"
+import { toast } from "@/components/liquid-glass/glass-toast"
+import { Field, FieldLabel } from "@ui-sdk/react/field"
+import { Navbar } from "@/components/navbar"
+import { SiteFooter } from "@/components/site-footer"
+import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { LiveCameraScanner } from "@/components/live-camera-scanner"
 import { PharmacyLinks } from "@/components/pharmacy-links"
 import {
-  searchMedicines,
-  type Medicine,
   getMedicineSuggestions,
+  getMedicinesByCategory,
   searchMedicineByBarcode,
+  searchMedicines,
   searchMedicinesAsync,
   searchMedicinesFuzzy,
+  type Medicine,
 } from "@/lib/medicine-database"
-import { motion, AnimatePresence } from "framer-motion"
-import { Navbar } from "@/components/navbar"
-import BorderGlow from "@/components/ui/border-glow"
 
-// Animation variants
-const fadeIn = {
-  hidden: { opacity: 0, y: 20 },
-  visible: { opacity: 1, y: 0 },
-}
-
-const staggerContainer = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-    },
-  },
-}
+const CATEGORY_OPTIONS = [
+  { value: "all", label: "All Categories" },
+  { value: "Analgesic", label: "Analgesic (Pain / Fever)" },
+  { value: "Antacid", label: "Antacid & Gastric" },
+  { value: "Antibiotic", label: "Antibiotic" },
+  { value: "Antihistamine", label: "Allergy & Antihistamine" },
+  { value: "NSAID", label: "NSAID (Anti-inflammatory)" },
+  { value: "Antidiabetic", label: "Diabetes Care" },
+  { value: "Antihypertensive", label: "Blood Pressure" },
+]
 
 export default function MedicinesPage() {
   return (
-    <Suspense fallback={<div>Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-background">
+          <Navbar />
+          <div className="mx-auto max-w-4xl px-4 py-20 text-center text-muted-foreground">Loading medicine database...</div>
+        </div>
+      }
+    >
       <MedicinesPageContent />
     </Suspense>
   )
 }
 
-/**
- * Find a medicine from raw OCR text — tries exact, token, fuzzy match.
- */
 function findMedicineFromOCR(rawText: string): { medicine: Medicine | null; matchedTerm: string } {
   if (!rawText) return { medicine: null, matchedTerm: "" }
-
   const cleaned = rawText
     .replace(/[^a-zA-Z0-9\s\-\.]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-
   if (!cleaned) return { medicine: null, matchedTerm: "" }
 
   const ignoreWords = new Set([
@@ -69,14 +80,12 @@ function findMedicineFromOCR(rawText: string): { medicine: Medicine | null; matc
     "composition", "storage", "store", "mfg", "batch", "expiry", "date",
   ])
 
-  // Try full text search
   const lines = cleaned.split(/\n|\r/).filter(Boolean)
   for (const line of lines) {
     const results = searchMedicines(line.trim())
     if (results.length > 0) return { medicine: results[0], matchedTerm: line.trim() }
   }
 
-  // Try individual words (longer first)
   const words = cleaned
     .split(/\s+/)
     .filter((w) => w.length >= 3 && !ignoreWords.has(w.toLowerCase()))
@@ -87,7 +96,6 @@ function findMedicineFromOCR(rawText: string): { medicine: Medicine | null; matc
     if (results.length > 0) return { medicine: results[0], matchedTerm: word }
   }
 
-  // Fuzzy
   for (const word of words.slice(0, 8)) {
     const results = searchMedicinesFuzzy(word)
     if (results.length > 0) return { medicine: results[0], matchedTerm: word }
@@ -99,171 +107,72 @@ function findMedicineFromOCR(rawText: string): { medicine: Medicine | null; matc
 function MedicinesPageContent() {
   const searchParams = useSearchParams()
   const [searchQuery, setSearchQuery] = useState("")
+  const [category, setCategory] = useState<string | null>("all")
   const [searchResults, setSearchResults] = useState<Medicine[]>([])
-  const [showLiveScanner, setShowLiveScanner] = useState(false)
-  const [activeTab, setActiveTab] = useState("search")
   const [selectedMedicine, setSelectedMedicine] = useState<Medicine | null>(null)
+  const [activeTab, setActiveTab] = useState<"search" | "camera" | "upload">("search")
+  const [showLiveScanner, setShowLiveScanner] = useState(false)
   const [isSearching, setIsSearching] = useState(false)
+  const [inputInvalid, setInputInvalid] = useState(false)
   const [suggestions, setSuggestions] = useState<string[]>([])
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [uploadStatus, setUploadStatus] = useState<"idle" | "processing" | "success" | "error">("idle")
   const [uploadProgress, setUploadProgress] = useState(0)
   const suggestionsRef = useRef<HTMLDivElement>(null)
 
-  const handleSearch = async (query?: string) => {
-    const q = typeof query === "string" ? query : searchQuery
-    if (!q.trim()) return
+  const runSearch = React.useCallback(async (q: string, activeCategory: string | null) => {
+    if (!q.trim()) {
+      if (activeCategory && activeCategory !== "all") {
+        const catResults = getMedicinesByCategory(activeCategory)
+        setSearchResults(catResults)
+        setSelectedMedicine(catResults[0] || null)
+        setInputInvalid(false)
+        return
+      }
+      setInputInvalid(true)
+      toast.warning("Enter a medicine name or select a category")
+      throw new Error("Enter a medicine name or select a category")
+    }
 
+    setInputInvalid(false)
     setIsSearching(true)
     try {
-      await new Promise((resolve) => setTimeout(resolve, 400))
-      const results = await searchMedicinesAsync(q)
+      let results = await searchMedicinesAsync(q)
+      if (activeCategory && activeCategory !== "all") {
+        const filtered = results.filter((m) => m.category.toLowerCase() === activeCategory.toLowerCase())
+        if (filtered.length > 0) results = filtered
+      }
       setSearchResults(results)
       setSelectedMedicine(results[0] || null)
-    } catch (error) {
-      console.error("Search error:", error)
+      if (results.length > 0) {
+        toast.success(`Found ${results.length} match${results.length === 1 ? "" : "es"}`, {
+          description: results[0].name,
+        })
+      } else {
+        toast.info("No medicine found", { description: `Try checking the spelling of "${q}"` })
+      }
+    } catch (err) {
+      console.error("Search error:", err)
       setSearchResults([])
       setSelectedMedicine(null)
     } finally {
       setIsSearching(false)
     }
+  }, [])
+
+  const handleSearch = (overrideQuery?: string) => {
+    const q = typeof overrideQuery === "string" ? overrideQuery : searchQuery
+    return runSearch(q, category)
   }
 
   useEffect(() => {
     const q = searchParams.get("q")
     if (q) {
       setSearchQuery(q)
-      setTimeout(() => handleSearch(q), 50)
+      void runSearch(q, "all")
     }
-  }, [searchParams])
+  }, [searchParams, runSearch])
 
-  const onChangeQuery = (val: string) => {
-    setSearchQuery(val)
-    if (val.trim()) {
-      const next = getMedicineSuggestions(val)
-      setSuggestions(next)
-    } else {
-      setSuggestions([])
-    }
-  }
-
-  const pickSuggestion = (s: string) => {
-    setSearchQuery(s)
-    setSuggestions([])
-    setTimeout(() => handleSearch(s), 50)
-  }
-
-  /** Handle image upload with real OCR */
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    if (!file) return
-
-    setIsSearching(true)
-    setUploadStatus("processing")
-    setUploadProgress(10)
-    setUploadMessage("Initializing OCR engine...")
-
-    try {
-      // Step 1: Try OCR
-      setUploadProgress(20)
-      setUploadMessage("Reading text from image...")
-
-      const Tesseract = await import("tesseract.js")
-      const worker = await Tesseract.createWorker("eng")
-      setUploadProgress(40)
-
-      const imageUrl = URL.createObjectURL(file)
-      const { data: { text, confidence } } = await worker.recognize(imageUrl)
-      await worker.terminate()
-      URL.revokeObjectURL(imageUrl)
-      setUploadProgress(70)
-
-      const ocrText = text?.trim() || ""
-
-      if (ocrText.length >= 2) {
-        setUploadMessage("Searching medicine database...")
-        setUploadProgress(85)
-
-        const { medicine, matchedTerm } = findMedicineFromOCR(ocrText)
-        if (medicine) {
-          setSearchQuery(medicine.name)
-          setSearchResults([medicine])
-          setSelectedMedicine(medicine)
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadMessage(`✅ Found: ${medicine.name} (detected "${matchedTerm}")`)
-          setUploadProgress(100)
-          return
-        }
-
-        // Also try async (OpenFDA) search with the longest detected word
-        const words = ocrText.split(/\s+/).filter((w: string) => w.length >= 4).sort((a: string, b: string) => b.length - a.length)
-        for (const word of words.slice(0, 3)) {
-          const asyncResults = await searchMedicinesAsync(word)
-          if (asyncResults.length > 0) {
-            setSearchQuery(word)
-            setSearchResults(asyncResults)
-            setSelectedMedicine(asyncResults[0])
-            setActiveTab("search")
-            setUploadStatus("success")
-            setUploadMessage(`✅ Found via online search: ${asyncResults[0].name}`)
-            setUploadProgress(100)
-            return
-          }
-        }
-      }
-
-      // Fallback: try filename
-      const namePart = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
-      if (namePart.length > 2) {
-        const results = await searchMedicinesAsync(namePart)
-        if (results.length > 0) {
-          setSearchQuery(namePart)
-          setSearchResults(results)
-          setSelectedMedicine(results[0])
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadMessage(`Found from filename: ${results[0].name}`)
-          setUploadProgress(100)
-          return
-        }
-      }
-
-      // Try barcode pattern in filename
-      const digitsInName = namePart.replace(/\D/g, "")
-      if (digitsInName.length >= 8) {
-        const m = searchMedicineByBarcode(digitsInName)
-        if (m) {
-          setSearchQuery(m.name)
-          setSearchResults([m])
-          setSelectedMedicine(m)
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadMessage(`Found from barcode: ${m.name}`)
-          setUploadProgress(100)
-          return
-        }
-      }
-
-      // Nothing found
-      setUploadStatus("error")
-      setUploadProgress(100)
-      const detectedPreview = ocrText ? `Detected text: "${ocrText.substring(0, 80)}..." ` : ""
-      setUploadMessage(
-        `${detectedPreview}Could not match a medicine from this image. Please type the medicine name in the search box above.`
-      )
-      setActiveTab("search")
-    } catch (error) {
-      console.error(error)
-      setUploadStatus("error")
-      setUploadProgress(100)
-      setUploadMessage("Error processing image. Please try again or type the medicine name.")
-    } finally {
-      setIsSearching(false)
-    }
-  }
-
-  // Close suggestions when clicking outside
   useEffect(() => {
     function onDocClick(e: MouseEvent) {
       if (suggestionsRef.current && !suggestionsRef.current.contains(e.target as Node)) {
@@ -274,119 +183,251 @@ function MedicinesPageContent() {
     return () => document.removeEventListener("click", onDocClick)
   }, [])
 
+  const onChangeQuery = (val: string) => {
+    setSearchQuery(val)
+    if (val.trim()) {
+      setInputInvalid(false)
+      setSuggestions(getMedicineSuggestions(val))
+    } else {
+      setSuggestions([])
+    }
+  }
+
+  const pickSuggestion = (s: string) => {
+    setSearchQuery(s)
+    setSuggestions([])
+    setTimeout(() => handleSearch(s), 40)
+  }
+
+  const handleCategoryChange = (next: string | null) => {
+    setCategory(next)
+    if (next && next !== "all" && !searchQuery.trim()) {
+      const matches = getMedicinesByCategory(next).slice(0, 15)
+      setSearchResults(matches)
+      setSelectedMedicine(matches[0] || null)
+    }
+  }
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    if (!file) return
+
+    setIsSearching(true)
+    setUploadStatus("processing")
+    setUploadProgress(15)
+    setUploadMessage("Initializing Tesseract OCR engine...")
+
+    try {
+      const Tesseract = await import("tesseract.js")
+      const worker = await Tesseract.createWorker("eng")
+      setUploadProgress(45)
+      setUploadMessage("Reading text from medicine label...")
+
+      const imageUrl = URL.createObjectURL(file)
+      const {
+        data: { text },
+      } = await worker.recognize(imageUrl)
+      await worker.terminate()
+      URL.revokeObjectURL(imageUrl)
+      setUploadProgress(75)
+
+      const ocrText = text?.trim() || ""
+
+      if (ocrText.length >= 2) {
+        setUploadMessage("Matching against medicine database...")
+        const { medicine, matchedTerm } = findMedicineFromOCR(ocrText)
+        if (medicine) {
+          setSearchQuery(medicine.name)
+          setSearchResults([medicine])
+          setSelectedMedicine(medicine)
+          setActiveTab("search")
+          setUploadStatus("success")
+          setUploadProgress(100)
+          setUploadMessage(`Found: ${medicine.name} (matched "${matchedTerm}")`)
+          toast.success(`Recognized ${medicine.name}`)
+          return
+        }
+
+        const words = ocrText
+          .split(/\s+/)
+          .filter((w: string) => w.length >= 4)
+          .sort((a: string, b: string) => b.length - a.length)
+        for (const word of words.slice(0, 3)) {
+          const asyncResults = await searchMedicinesAsync(word)
+          if (asyncResults.length > 0) {
+            setSearchQuery(word)
+            setSearchResults(asyncResults)
+            setSelectedMedicine(asyncResults[0])
+            setActiveTab("search")
+            setUploadStatus("success")
+            setUploadProgress(100)
+            setUploadMessage(`Found via OpenFDA: ${asyncResults[0].name}`)
+            toast.success(`Found ${asyncResults[0].name}`)
+            return
+          }
+        }
+      }
+
+      const namePart = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
+      if (namePart.length > 2) {
+        const results = await searchMedicinesAsync(namePart)
+        if (results.length > 0) {
+          setSearchQuery(namePart)
+          setSearchResults(results)
+          setSelectedMedicine(results[0])
+          setActiveTab("search")
+          setUploadStatus("success")
+          setUploadProgress(100)
+          setUploadMessage(`Matched from filename: ${results[0].name}`)
+          return
+        }
+      }
+
+      const digitsInName = namePart.replace(/\D/g, "")
+      if (digitsInName.length >= 8) {
+        const m = searchMedicineByBarcode(digitsInName)
+        if (m) {
+          setSearchQuery(m.name)
+          setSearchResults([m])
+          setSelectedMedicine(m)
+          setActiveTab("search")
+          setUploadStatus("success")
+          setUploadProgress(100)
+          setUploadMessage(`Matched barcode: ${m.name}`)
+          return
+        }
+      }
+
+      setUploadStatus("error")
+      setUploadProgress(100)
+      const detectedPreview = ocrText ? `Detected text: "${ocrText.substring(0, 80)}..." ` : ""
+      setUploadMessage(
+        `${detectedPreview}Could not match a medicine from this image. Type the medicine name in Search.`,
+      )
+      toast.error("No medicine match from image")
+      setActiveTab("search")
+    } catch (error) {
+      console.error(error)
+      setUploadStatus("error")
+      setUploadProgress(100)
+      setUploadMessage("Error processing image. Please try another photo or search manually.")
+    } finally {
+      setIsSearching(false)
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-transparent overflow-hidden">
+    <div className="min-h-screen bg-transparent text-foreground">
       <Navbar />
 
-      <motion.div
-        variants={staggerContainer}
-        initial="hidden"
-        animate="visible"
-        className="container mx-auto px-4 py-8"
-      >
-        {/* Page Header */}
-        <motion.div variants={fadeIn} className="text-center mb-8">
-          <h2 className="text-2xl sm:text-3xl md:text-[44px] font-normal font-serif text-[#17191c] tracking-[-0.66px] mb-4">Medicine Database</h2>
-          <p className="text-[17px] text-[#777b86] max-w-3xl mx-auto leading-[1.35]">
-            Search for medicines, compare details, and learn usage, dosage, precautions, and side effects. Use camera
-            features for quick identification.
+      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-10 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-14">
+        {/* Header */}
+        <header className="mx-auto max-w-3xl text-center">
+          <div className="mb-4 inline-flex items-center gap-2">
+            <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 text-xs font-semibold text-white">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-200" />
+              400+
+            </span>
+            <span className="text-xs font-medium text-muted-foreground">Indian Medicines + Live OCR</span>
+          </div>
+          <h1 className="font-serif text-3xl tracking-tight text-foreground sm:text-5xl">
+            Medicine Database & OCR
+          </h1>
+          <p className="mt-3 text-base text-muted-foreground sm:text-lg">
+            Compare dosage, uses, side effects, precautions, and pharmacy prices — or scan medicine packaging directly with your camera.
           </p>
-        </motion.div>
+        </header>
 
-        {/* Safety Warning */}
-        <motion.div variants={fadeIn} className="mb-8">
-          <Card className="bg-[#fbe1d1] rounded-3xl border-none shadow-none hover:shadow-md transition-shadow duration-300">
-            <CardContent className="p-6">
-              <div className="flex items-start space-x-3">
-                <AlertTriangle className="h-6 w-6 text-[#5d2a1a] flex-shrink-0 mt-1" />
-                <div>
-                  <h4 className="font-[450] text-[#5d2a1a] mb-2">Important Medicine Safety Information</h4>
-                  <p className="text-[#5d2a1a] text-sm mb-3">
-                    Always consult with a healthcare professional before taking any medication. Check expiry dates,
-                    dosage instructions, and potential side effects. Never share prescription medications.
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    <Badge className="bg-[#5d2a1a]/10 text-[#5d2a1a] border-none text-xs shadow-none hover:bg-[#5d2a1a]/20">Prescription Required</Badge>
-                    <Badge className="bg-[#5d2a1a]/10 text-[#5d2a1a] border-none text-xs shadow-none hover:bg-[#5d2a1a]/20">Check Expiry Date</Badge>
-                    <Badge className="bg-[#5d2a1a]/10 text-[#5d2a1a] border-none text-xs shadow-none hover:bg-[#5d2a1a]/20">Follow Dosage</Badge>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+        {/* Safety Advisory */}
+        <div className="mx-auto mt-6 max-w-4xl rounded-3xl border border-amber-500/20 bg-[#fbe1d1]/70 p-5 text-[#5d2a1a] dark:bg-amber-950/35 dark:text-amber-200">
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+            <div>
+              <p className="font-semibold">Important Medicine Safety Information</p>
+              <p className="mt-1 text-sm opacity-90">
+                Always verify dosage and expiry dates with a licensed physician or pharmacist before taking any medication.
+              </p>
+            </div>
+          </div>
+        </div>
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-1 sm:grid-cols-3 h-auto sm:h-10 gap-1 sm:gap-0">
-            <TabsTrigger value="search">By Medicine Name</TabsTrigger>
-            <TabsTrigger value="camera">Camera Scan</TabsTrigger>
-            <TabsTrigger value="upload">Upload Image</TabsTrigger>
-          </TabsList>
+        {/* Travelling GlassTabs */}
+        <div className="mt-8 max-w-full overflow-x-auto pb-2">
+          <div className="mx-auto w-max">
+            <GlassTabs
+              aria-label="Medicine lookup mode"
+              size="lg"
+              value={activeTab}
+              onValueChange={setActiveTab}
+              options={[
+                { value: "search", label: "By Name", icon: <Search /> },
+                { value: "camera", label: "Camera Scan", icon: <Camera /> },
+                { value: "upload", label: "Upload Image", icon: <Upload /> },
+              ]}
+            />
+          </div>
+        </div>
 
-          <TabsContent value="search" className="space-y-6">
-            {/* Text Search with Suggestions */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Search className="h-5 w-5 mr-2" />
-                  Search Medicines
-                </CardTitle>
-                <CardDescription>
-                  Enter medicine name, brand name, or generic name to search our comprehensive database
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {uploadMessage && (
-                  <div className={`p-3 rounded-lg flex items-start gap-2 mb-4 ${
+        {/* TAB 1: SEARCH */}
+        {activeTab === "search" && (
+          <section className="mx-auto mt-8 max-w-5xl space-y-8">
+            <div className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface/85 p-6 shadow-sm backdrop-blur-md sm:p-8">
+              <ArchitecturalGrid cols={13} rows={5} className="opacity-50" />
+
+              {uploadMessage && (
+                <div
+                  className={`mb-5 flex items-start gap-2.5 rounded-2xl border p-3.5 text-sm ${
                     uploadStatus === "success"
-                      ? "bg-green-50 border border-green-200"
-                      : "bg-amber-50 border border-amber-200"
-                  }`}>
-                    {uploadStatus === "success" ? (
-                      <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                    )}
-                    <p className={`text-sm ${uploadStatus === "success" ? "text-green-800" : "text-amber-800"}`}>{uploadMessage}</p>
-                  </div>
-                )}
-                <div className="relative" ref={suggestionsRef}>
-                  <div className="flex space-x-2">
-                    <Input
-                      placeholder="Enter medicine name (e.g., Paracetamol, Crocin, Dolo 650)"
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                  }`}
+                >
+                  {uploadStatus === "success" ? (
+                    <CheckCircle className="mt-0.5 size-4 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  )}
+                  <span>{uploadMessage}</span>
+                </div>
+              )}
+
+              <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_220px_auto] md:items-start" ref={suggestionsRef}>
+                <div className="relative min-w-0">
+                  <Field invalid={inputInvalid} className="relative">
+                    <FieldLabel className="mb-2 block text-sm font-medium text-foreground">
+                      Medicine Name, Brand, or Condition
+                    </FieldLabel>
+                    <GlassInput
+                      size="lg"
                       value={searchQuery}
-                      onChange={(e) => onChangeQuery(e.target.value)}
-                      className="flex-1"
+                      onValueChange={onChangeQuery}
+                      start={<Search className="size-4" />}
+                      placeholder="e.g., Paracetamol, Crocin, Dolo 650, Pan-D..."
+                      clearLabel="Clear medicine search"
+                      className="w-full"
                       onKeyDown={(e) => {
                         if (e.key === "Enter") {
                           e.preventDefault()
-                          handleSearch()
                           setSuggestions([])
+                          handleSearch().catch(() => {})
                         }
                       }}
                     />
-                    <Button onClick={() => handleSearch()} disabled={isSearching || !searchQuery.trim()}>
-                      {isSearching ? (
-                        <>
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                          Searching...
-                        </>
-                      ) : (
-                        <>
-                          <Search className="h-4 w-4 mr-2" />
-                          Search
-                        </>
-                      )}
-                    </Button>
-                  </div>
+                    <div className="mt-2">
+                      <GlassInputError match={inputInvalid}>
+                        Type a medicine name or select a category.
+                      </GlassInputError>
+                    </div>
+                  </Field>
+
                   {suggestions.length > 0 && (
-                    <div className="absolute z-10 mt-2 w-full rounded-md border bg-white shadow">
+                    <div className="absolute z-30 mt-2 w-full overflow-hidden rounded-2xl border border-border bg-popover/95 shadow-lg backdrop-blur-xl">
                       {suggestions.map((s) => (
                         <button
                           key={s}
                           type="button"
-                          className="w-full text-left px-3 py-2 hover:bg-[#fafafb] text-sm"
                           onClick={() => pickSuggestion(s)}
+                          className="block w-full px-4 py-2.5 text-left text-sm text-foreground transition-colors hover:bg-muted"
                         >
                           {s}
                         </button>
@@ -395,301 +436,314 @@ function MedicinesPageContent() {
                   )}
                 </div>
 
-                {/* Popular Searches */}
-                <div>
-                  <p className="text-sm text-gray-600 mb-2">Popular searches:</p>
-                  <div className="flex flex-wrap gap-2">
-                    {[
-                      "Paracetamol", "Crocin", "Dolo 650", "Ibuprofen", "Azithromycin",
-                      "Omeprazole", "Cetirizine", "Metformin", "Amlodipine", "Amoxicillin",
-                      "Pantoprazole", "Vitamin D3",
-                    ].map((medicine) => (
-                      <Badge
-                        key={medicine}
-                        variant="outline"
-                        className="cursor-pointer hover:bg-[#fafafb]"
-                        onClick={() => pickSuggestion(medicine)}
-                      >
-                        {medicine}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                <GlassSelect
+                  label="Category"
+                  options={CATEGORY_OPTIONS}
+                  value={category}
+                  onValueChange={handleCategoryChange}
+                  className="w-full"
+                />
 
-            {/* Search Results */}
+                <div className="flex items-end md:pt-7">
+                  <GlassActionButton
+                    size="lg"
+                    material="tinted"
+                    className="w-full bg-neutral-900 text-white md:w-auto dark:bg-white dark:text-neutral-900"
+                    pendingLabel="Searching"
+                    successLabel="Done"
+                    errorLabel="Enter name"
+                    resetAfter={1200}
+                    onAction={() => handleSearch()}
+                  >
+                    Search
+                  </GlassActionButton>
+                </div>
+              </div>
+
+              {/* Popular Searches */}
+              <div className="mt-6">
+                <p className="mb-2.5 text-xs font-medium uppercase tracking-wider text-muted-foreground">
+                  Popular Searches
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    "Paracetamol",
+                    "Crocin",
+                    "Dolo 650",
+                    "Pan-D",
+                    "Ibuprofen",
+                    "Azithromycin",
+                    "Cetirizine",
+                    "Metformin",
+                    "Vitamin D3",
+                  ].map((med) => (
+                    <GlassButton key={med} size="sm" onClick={() => pickSuggestion(med)}>
+                      {med}
+                    </GlassButton>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Selected Medicine Details inside GlassCard */}
             {searchResults.length > 0 && selectedMedicine && (
               <div className="space-y-6">
-                <BorderGlow borderRadius={24} className="mb-6">
-                  <Card className="border-0 shadow-none bg-white dark:bg-zinc-900">
-                    <CardHeader>
-                    <CardTitle>{selectedMedicine.name}</CardTitle>
-                    <CardDescription>{selectedMedicine.genericName}</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div
+                  className="relative isolate overflow-hidden rounded-[32px] p-5 sm:p-8"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, rgba(16,185,129,0.22) 0%, rgba(14,165,233,0.18) 55%, rgba(251,113,133,0.16) 100%)",
+                  }}
+                >
+                  <GlassCard className="p-6 sm:p-8">
+                    <div className="flex flex-wrap items-start justify-between gap-4">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <h2 className="font-serif text-3xl tracking-tight">{selectedMedicine.name}</h2>
+                          <span
+                            className={`inline-flex h-[22px] items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold text-white ${
+                              selectedMedicine.prescriptionRequired ? "bg-amber-600" : "bg-emerald-600"
+                            }`}
+                          >
+                            <span
+                              aria-hidden="true"
+                              className={`size-1.5 rounded-full ${
+                                selectedMedicine.prescriptionRequired ? "bg-amber-200" : "bg-emerald-200"
+                              }`}
+                            />
+                            {selectedMedicine.prescriptionRequired ? "Rx" : "OTC"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-base opacity-75">{selectedMedicine.genericName}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-2xl font-semibold tabular-nums">₹{selectedMedicine.price}</p>
+                        <div className="mt-1 flex items-center justify-end gap-1 text-xs opacity-75">
+                          <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                          <span>4.5 • {selectedMedicine.availability}</span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-6 grid gap-6 md:grid-cols-2">
                       <div className="space-y-4">
-                        <div className="flex items-center justify-between">
-                          <div className="text-sm text-[#777b86]">
-                            <span className="font-[450] text-[#17191c]">Brand:</span> {selectedMedicine.brand}
+                        <div className="grid grid-cols-2 gap-3 rounded-2xl bg-current/5 p-4 text-sm">
+                          <div>
+                            <p className="text-xs opacity-60">Brand</p>
+                            <p className="font-medium">{selectedMedicine.brand}</p>
                           </div>
-                          <div className="text-right">
-                            <p className="font-[500] text-[#17191c]">₹{selectedMedicine.price}</p>
-                            <div className="flex items-center justify-end space-x-1 mt-1">
-                              <Star className="h-3 w-3 text-yellow-500 fill-current" />
-                              <span className="text-xs text-[#777b86]">4.5</span>
-                            </div>
+                          <div>
+                            <p className="text-xs opacity-60">Strength</p>
+                            <p className="font-medium">{selectedMedicine.strength}</p>
                           </div>
-                        </div>
-                        <div className="text-sm text-[#777b86]">
-                          <span className="font-[450] text-[#17191c]">Strength:</span> {selectedMedicine.strength}
-                        </div>
-                        <div className="text-sm text-[#777b86]">
-                          <span className="font-[450] text-[#17191c]">Form:</span> {selectedMedicine.form}
-                        </div>
-                        <div className="text-sm text-[#777b86]">
-                          <span className="font-[450] text-[#17191c]">Manufacturer:</span> {selectedMedicine.manufacturer}
+                          <div>
+                            <p className="text-xs opacity-60">Form</p>
+                            <p className="font-medium">{selectedMedicine.form}</p>
+                          </div>
+                          <div>
+                            <p className="text-xs opacity-60">Manufacturer</p>
+                            <p className="font-medium">{selectedMedicine.manufacturer}</p>
+                          </div>
                         </div>
 
                         <div>
-                          <h5 className="font-[450] text-[#17191c] mb-2">Uses & Indications</h5>
-                          <p className="text-[#777b86] text-sm mb-2">{selectedMedicine.description}</p>
-                          <div className="flex flex-wrap gap-2">
-                            {selectedMedicine.uses.map((use, index) => (
-                              <Badge key={index} variant="outline" className="bg-[#f2f2f3] text-[#17191c] border-none shadow-none">
-                                {use}
-                              </Badge>
+                          <h3 className="text-sm font-semibold">Uses & Indications</h3>
+                          <p className="mt-1 text-sm opacity-80">{selectedMedicine.description}</p>
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            {selectedMedicine.uses.map((u, i) => (
+                              <span
+                                key={i}
+                                className="rounded-full bg-current/10 px-3 py-1 text-xs font-medium"
+                              >
+                                {u}
+                              </span>
                             ))}
                           </div>
                         </div>
                       </div>
 
-                      <div className="space-y-4">
+                      <div className="space-y-4 text-sm">
                         <div>
-                          <h5 className="font-[450] text-[#17191c] mb-2">Dosage</h5>
-                          <p className="text-[#777b86] text-sm">{selectedMedicine.dosage}</p>
+                          <h3 className="font-semibold">Dosage</h3>
+                          <p className="mt-1 opacity-80">{selectedMedicine.dosage}</p>
                         </div>
                         <div>
-                          <h5 className="font-[450] text-[#17191c] mb-2">Side Effects</h5>
-                          <ul className="text-[#777b86] text-sm space-y-1">
-                            {selectedMedicine.sideEffects.map((effect, index) => (
-                              <li key={index}>• {effect}</li>
+                          <h3 className="font-semibold">Side Effects</h3>
+                          <ul className="mt-1 space-y-1 opacity-80">
+                            {selectedMedicine.sideEffects.map((ef, i) => (
+                              <li key={i}>• {ef}</li>
                             ))}
                           </ul>
                         </div>
                         <div>
-                          <h5 className="font-[450] text-[#17191c] mb-2">Precautions</h5>
-                          <ul className="text-[#777b86] text-sm space-y-1">
-                            {selectedMedicine.precautions.map((precaution, index) => (
-                              <li key={index}>• {precaution}</li>
+                          <h3 className="font-semibold">Precautions</h3>
+                          <ul className="mt-1 space-y-1 opacity-80">
+                            {selectedMedicine.precautions.map((p, i) => (
+                              <li key={i}>• {p}</li>
                             ))}
                           </ul>
                         </div>
                       </div>
                     </div>
-                  </CardContent>
-                </Card>
-              </BorderGlow>
-
-              {/* Buy This Medicine - Pharmacy Links */}
-                <Card className="border-2 border-[#ececec]">
-                  <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <ShoppingCart className="h-5 w-5 text-[#17191c]" />
-                      Buy {selectedMedicine.name}
-                    </CardTitle>
-                    <CardDescription>
-                      Compare prices and buy from trusted Indian pharmacies
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <PharmacyLinks
-                      medicineName={selectedMedicine.name}
-                      genericName={selectedMedicine.genericName}
-                    />
-                  </CardContent>
-                </Card>
+                  </GlassCard>
+                </div>
 
                 {/* Multiple results selector */}
                 {searchResults.length > 1 && (
-                  <Card>
-                    <CardHeader>
-                      <CardTitle className="text-base">Other Results ({searchResults.length - 1} more)</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                      <div className="flex flex-wrap gap-2">
-                        {searchResults.map((med) => (
-                          <Badge
-                            key={med.id}
-                            variant={med.id === selectedMedicine?.id ? "default" : "outline"}
-                            className="cursor-pointer"
-                            onClick={() => setSelectedMedicine(med)}
-                          >
-                            {med.name} ({med.brand})
-                          </Badge>
-                        ))}
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <div className="rounded-3xl border border-border bg-surface/85 p-5">
+                    <p className="mb-3 text-sm font-semibold text-foreground">
+                      Other Matching Medicines ({searchResults.length - 1} more)
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {searchResults.map((med) => (
+                        <GlassButton
+                          key={med.id}
+                          size="sm"
+                          material={med.id === selectedMedicine.id ? "tinted" : "clear"}
+                          className={
+                            med.id === selectedMedicine.id
+                              ? "bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                              : ""
+                          }
+                          onClick={() => setSelectedMedicine(med)}
+                        >
+                          {med.name} ({med.brand})
+                        </GlassButton>
+                      ))}
+                    </div>
+                  </div>
                 )}
+
+                {/* Pharmacy Links */}
+                <div className="rounded-3xl border border-border bg-surface/90 p-6">
+                  <div className="mb-4 flex items-center gap-2">
+                    <ShoppingCart className="size-5 text-foreground" />
+                    <div>
+                      <h3 className="font-serif text-xl text-foreground">Buy {selectedMedicine.name}</h3>
+                      <p className="text-xs text-muted-foreground">
+                        Compare availability across trusted Indian pharmacies & quick-commerce
+                      </p>
+                    </div>
+                  </div>
+                  <PharmacyLinks
+                    medicineName={selectedMedicine.name}
+                    genericName={selectedMedicine.genericName}
+                  />
+                </div>
               </div>
             )}
 
             {searchQuery && searchResults.length === 0 && !isSearching && (
-              <Card>
-                <CardContent className="p-8 text-center">
-                  <Pill className="h-16 w-16 text-[#a3a6af] mx-auto mb-4" />
-                  <h3 className="text-lg font-[450] text-[#17191c] mb-2">No medicines found</h3>
-                  <p className="text-[#777b86] mb-4">
-                    We couldn't find &ldquo;{searchQuery}&rdquo;. Try a different name or check the spelling.
-                  </p>
-                </CardContent>
-              </Card>
+              <div className="rounded-3xl border border-border bg-surface/85 p-10 text-center">
+                <Pill className="mx-auto mb-3 size-12 text-muted-foreground" />
+                <h3 className="font-serif text-xl text-foreground">No Medicines Found</h3>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  We couldn&apos;t find &ldquo;{searchQuery}&rdquo;. Try a generic name or scan the packaging.
+                </p>
+              </div>
             )}
-          </TabsContent>
+          </section>
+        )}
 
-          {/* Camera tab */}
-          <TabsContent value="camera" className="space-y-6">
-            <div className="max-w-2xl mx-auto">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center">
-                    <Camera className="h-5 w-5 mr-2" />
-                    Live Camera Scan
-                  </CardTitle>
-                  <CardDescription>
-                    Uses AI-powered OCR to read medicine names directly from your camera. Point at the medicine label for best results.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <div className="text-center py-4">
-                    <Button className="bg-[#17191c] hover:bg-[#17191c]/90 text-white rounded-full px-6" onClick={() => setShowLiveScanner(true)}>
-                      <Activity className="h-4 w-4 mr-2" />
-                      Start Live Scanner
-                    </Button>
-                    <p className="text-xs text-gray-500 mt-3">Requires camera permission • Uses Tesseract.js OCR</p>
-                  </div>
-                </CardContent>
-              </Card>
+        {/* TAB 2: CAMERA SCAN */}
+        {activeTab === "camera" && (
+          <section className="mx-auto mt-8 max-w-2xl">
+            <div className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface/85 p-8 text-center shadow-sm backdrop-blur-md">
+              <ArchitecturalGrid cols={11} rows={5} className="opacity-50" />
+              <Camera className="mx-auto mb-4 size-12 text-foreground" />
+              <h2 className="font-serif text-2xl text-foreground">Live Camera Label Scanner</h2>
+              <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">
+                Point your rear camera at a medicine strip or bottle. Tesseract.js OCR extracts text in real time and looks up dosage & substitutes.
+              </p>
+              <div className="mt-6 flex justify-center">
+                <GlassButton
+                  size="lg"
+                  material="tinted"
+                  className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                  onClick={() => setShowLiveScanner(true)}
+                  icon={<Activity />}
+                  iconPosition="start"
+                >
+                  Start Live Scanner
+                </GlassButton>
+              </div>
+              <p className="mt-4 text-xs text-muted-foreground">
+                Requires camera permission • Runs OCR locally in your browser
+              </p>
             </div>
-          </TabsContent>
+          </section>
+        )}
 
-          <TabsContent value="upload" className="space-y-6">
-            {/* Upload with OCR */}
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center">
-                  <Upload className="h-5 w-5 mr-2" />
-                  Upload Medicine Image
-                </CardTitle>
-                <CardDescription>
-                  Upload a photo of medicine packaging — our OCR engine will read the text and find the medicine
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {uploadMessage && (
-                  <div className={`p-3 rounded-lg flex items-start gap-2 text-left ${
-                    uploadStatus === "success"
-                      ? "bg-green-50 border border-green-200"
-                      : "bg-amber-50 border border-amber-200"
-                  }`}>
-                    {uploadStatus === "success" ? (
-                      <CheckCircle className="h-5 w-5 text-green-500 flex-shrink-0 mt-0.5" />
-                    ) : (
-                      <AlertTriangle className="h-5 w-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                    )}
-                    <p className={`text-sm ${uploadStatus === "success" ? "text-green-800" : "text-amber-800"}`}>{uploadMessage}</p>
-                  </div>
-                )}
+        {/* TAB 3: UPLOAD IMAGE */}
+        {activeTab === "upload" && (
+          <section className="mx-auto mt-8 max-w-2xl">
+            <div className="rounded-3xl border border-border bg-surface/85 p-6 shadow-sm backdrop-blur-md sm:p-8 space-y-5">
+              <div>
+                <h2 className="font-serif text-2xl text-foreground">Upload Medicine Photo</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Upload a crisp photo of medicine packaging — our OCR engine reads the text and pulls full details.
+                </p>
+              </div>
 
-                {/* Upload progress */}
-                {uploadStatus === "processing" && (
-                  <div className="space-y-2">
-                    <div className="w-full bg-gray-200 rounded-full h-2">
-                      <div
-                        className="bg-blue-600 h-2 rounded-full transition-all duration-300"
-                        style={{ width: `${uploadProgress}%` }}
-                      />
-                    </div>
-                    <p className="text-sm text-blue-700 flex items-center gap-2">
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                      {uploadMessage}
-                    </p>
-                  </div>
-                )}
-
-                <div className="border-2 border-dashed border-[#ececec] rounded-lg p-8 text-center">
-                  <Upload className="h-16 w-16 text-[#a3a6af] mx-auto mb-4" />
-                  <p className="text-[#777b86] mb-4">Take a clear photo of the medicine label or packaging</p>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    onChange={handleFileUpload}
-                    className="hidden"
-                    id="file-upload-tab"
-                  />
-                  <label
-                    htmlFor="file-upload-tab"
-                    className={`inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#17191c] text-white rounded-lg cursor-pointer hover:bg-[#2a2d32] transition-colors ${
-                      uploadStatus === "processing" ? "opacity-50 pointer-events-none" : ""
-                    }`}
-                  >
-                    {uploadStatus === "processing" ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Processing...
-                      </>
-                    ) : (
-                      <>
-                        <Upload className="h-4 w-4" />
-                        Choose Image
-                      </>
-                    )}
-                  </label>
-                  <p className="text-xs text-[#a3a6af] mt-2">Supports JPG, PNG, HEIC up to 10MB • Uses Tesseract.js OCR</p>
-                </div>
-
-                {/* Manual medicine name input */}
-                <div className="space-y-2">
-                  <p className="text-sm font-medium text-[#17191c]">Or type the medicine name from the label:</p>
-                  <div className="flex gap-2">
-                    <Input
-                      placeholder="e.g. Paracetamol 500mg, Crocin, Dolo..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { handleSearch(); setActiveTab("search"); }}}
-                      className="flex-1"
+              {uploadStatus === "processing" && (
+                <div className="space-y-2 rounded-2xl border border-border bg-muted/40 p-4">
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-sky-500 transition-all duration-300"
+                      style={{ width: `${uploadProgress}%` }}
                     />
-                    <Button
-                      onClick={() => { handleSearch(); setActiveTab("search"); }}
-                      disabled={!searchQuery.trim()}
-                    >
-                      <Search className="h-4 w-4 mr-1" />
-                      Search
-                    </Button>
                   </div>
+                  <p className="flex items-center gap-2 text-xs font-medium text-sky-600 dark:text-sky-400">
+                    <Loader2 className="size-3.5 animate-spin" />
+                    {uploadMessage}
+                  </p>
                 </div>
-              </CardContent>
-            </Card>
-          </TabsContent>
+              )}
 
-        </Tabs>
+              <div className="rounded-2xl border-2 border-dashed border-border p-8 text-center">
+                <Upload className="mx-auto mb-3 size-12 text-muted-foreground" />
+                <p className="mb-4 text-sm text-muted-foreground">
+                  JPG, PNG, or HEIC label image up to 10MB
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  id="medicine-upload-input"
+                />
+                <GlassButton
+                  asChild
+                  size="lg"
+                  material="tinted"
+                  className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                >
+                  <label htmlFor="medicine-upload-input" className="cursor-pointer">
+                    {uploadStatus === "processing" ? "Processing OCR..." : "Choose Image"}
+                  </label>
+                </GlassButton>
+              </div>
+            </div>
+          </section>
+        )}
 
-        {/* Live Scanner Modal */}
         {showLiveScanner && (
           <LiveCameraScanner
             onMedicineFound={(m) => {
+              setSearchQuery(m.name)
               setSelectedMedicine(m)
               setSearchResults(m ? [m] : [])
               setShowLiveScanner(false)
               setActiveTab("search")
+              toast.success(`Scanned ${m.name}`)
             }}
             onClose={() => setShowLiveScanner(false)}
             autoStart
           />
         )}
-      </motion.div>
+      </main>
+
+      <SiteFooter />
     </div>
   )
 }

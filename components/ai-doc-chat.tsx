@@ -3,13 +3,29 @@
 import type React from "react"
 
 import { useState, useRef, useEffect } from "react"
-import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Input } from "@/components/ui/input"
-import { Badge } from "@/components/ui/badge"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { GlassButton } from "@/components/liquid-glass"
+import { GlassInput } from "@/components/liquid-glass/glass-input"
 import { Send, Bot, User, Loader2, AlertTriangle, Heart, Stethoscope, MessageCircle, Mic, MicOff } from "lucide-react"
+
+interface SpeechRecognitionResultEventLike {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>
+}
+
+interface SpeechRecognitionInstanceLike {
+  continuous: boolean
+  interimResults: boolean
+  lang: string
+  onresult: ((event: SpeechRecognitionResultEventLike) => void) | null
+  onerror: (() => void) | null
+  onend: (() => void) | null
+  start: () => void
+  stop: () => void
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionInstanceLike
 
 interface Message {
   id: string
@@ -95,8 +111,9 @@ How can I help you feel better today? You can discuss:
   const [inputMessage, setInputMessage] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [isListening, setIsListening] = useState(false)
+  const [speechSupported, setSpeechSupported] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
-  const recognitionRef = useRef<any>(null)
+  const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null)
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -108,14 +125,20 @@ How can I help you feel better today? You can discuss:
 
   // Initialize speech recognition
   useEffect(() => {
-    if (typeof window !== "undefined" && "webkitSpeechRecognition" in window) {
-      const SpeechRecognition = (window as any).webkitSpeechRecognition
+    if (typeof window !== "undefined" && ("webkitSpeechRecognition" in window || "SpeechRecognition" in window)) {
+      const win = window as unknown as {
+        SpeechRecognition?: SpeechRecognitionCtor
+        webkitSpeechRecognition?: SpeechRecognitionCtor
+      }
+      const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition
+      if (!SpeechRecognition) return
+      setSpeechSupported(true)
       recognitionRef.current = new SpeechRecognition()
       recognitionRef.current.continuous = false
       recognitionRef.current.interimResults = false
       recognitionRef.current.lang = "en-US"
 
-      recognitionRef.current.onresult = (event: any) => {
+      recognitionRef.current.onresult = (event) => {
         const transcript = event.results[0][0].transcript
         setInputMessage(transcript)
         setIsListening(false)
@@ -161,7 +184,7 @@ How can I help you feel better today? You can discuss:
       setIsLoading(true)
 
       try {
-        const response = await fetch("/api/chat-doctor", {
+        const response = await fetch("/api/chat-doctor/", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -232,45 +255,44 @@ You can also try:
   return (
     <div className="max-w-4xl mx-auto">
       {/* Emergency Alert */}
-      <Alert className="mb-6 border-[#ececec] bg-[#fafafb]">
-        <AlertTriangle className="h-4 w-4 text-red-600" />
-        <AlertDescription className="text-[#17191c]">
+      <Alert className="mb-6 border-border bg-surface/80 backdrop-blur-md">
+        <AlertTriangle className="h-4 w-4 text-rose-500" />
+        <AlertDescription className="text-foreground">
           <strong>Medical Emergency?</strong> For life-threatening symptoms, call{" "}
-          <Button
-            variant="link"
-            className="p-0 h-auto text-red-800 font-bold underline"
-            onClick={() => window.open("tel:102", "_self")}
+          <a
+            href="tel:102"
+            className="press font-bold text-rose-600 underline underline-offset-4 dark:text-rose-400"
           >
             102 (Ambulance)
-          </Button>{" "}
+          </a>{" "}
           or{" "}
-          <Button
-            variant="link"
-            className="p-0 h-auto text-red-800 font-bold underline"
-            onClick={() => window.open("tel:108", "_self")}
+          <a
+            href="tel:108"
+            className="press font-bold text-rose-600 underline underline-offset-4 dark:text-rose-400"
           >
             108 (Emergency)
-          </Button>{" "}
+          </a>{" "}
           immediately.
         </AlertDescription>
       </Alert>
 
-      <Card className="h-[600px] flex flex-col">
-        <CardHeader className="border-b border-[#ececec]">
-          <CardTitle className="flex items-center space-x-2">
-            <div className="p-2 bg-[#f2f2f3] rounded-full">
-              <Stethoscope className="h-5 w-5 text-[#17191c]" />
+      <Card className="h-[600px] flex flex-col bg-surface/90 border-border backdrop-blur-md">
+        <CardHeader className="border-b border-border">
+          <CardTitle className="flex items-center space-x-2 text-foreground">
+            <div className="p-2 bg-muted rounded-full">
+              <Stethoscope className="h-5 w-5 text-foreground" />
             </div>
             <span>AI Medical Assistant</span>
-            <Badge variant="secondary" className="bg-[#f2f2f3] text-[#17191c]">
+            <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 text-xs font-semibold text-white">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-200" />
               Online
-            </Badge>
+            </span>
           </CardTitle>
         </CardHeader>
 
-        <CardContent className="flex-1 flex flex-col p-0">
+        <CardContent className="min-h-0 flex-1 flex flex-col overflow-hidden p-0">
           {/* Messages */}
-          <ScrollArea className="flex-1 p-4">
+          <ScrollArea className="min-h-0 flex-1 p-4">
             <div className="space-y-4">
               {messages.map((message) => (
                 <div
@@ -279,55 +301,56 @@ You can also try:
                     message.role === "user" ? "flex-row-reverse space-x-reverse" : ""
                   }`}
                 >
-                  <div className={`p-2 rounded-full ${message.role === "user" ? "bg-[#f2f2f3]" : "bg-[#fbe1d1]"}`}>
+                  <div className={`p-2 rounded-full ${message.role === "user" ? "bg-muted" : "bg-[#fbe1d1] dark:bg-[#5d2a1a]"}`}>
                     {message.role === "user" ? (
-                      <User className="h-4 w-4 text-[#17191c]" />
+                      <User className="h-4 w-4 text-foreground" />
                     ) : (
-                      <Bot className="h-4 w-4 text-[#5d2a1a]" />
+                      <Bot className="h-4 w-4 text-[#5d2a1a] dark:text-[#fbe1d1]" />
                     )}
                   </div>
                   <div className={`flex-1 max-w-[80%] ${message.role === "user" ? "text-right" : ""}`}>
                     <div
                       className={`p-3 rounded-2xl ${
-                        message.role === "user" ? "bg-[#17191c] text-white ml-auto" : "bg-[#f2f2f3] text-[#17191c]"
+                        message.role === "user" ? "bg-foreground text-background ml-auto" : "bg-muted text-foreground"
                       }`}
                     >
                       <div className="text-sm space-y-1">
                         {message.role === "user" ? message.content : renderMarkdown(message.content)}
                       </div>
                     </div>
-                    <div className="text-xs text-[#a3a6af] mt-1">{message.timestamp.toLocaleTimeString()}</div>
+                    <div className="text-xs text-muted-foreground mt-1" suppressHydrationWarning>
+                      {message.timestamp.toLocaleTimeString()}
+                    </div>
                   </div>
                 </div>
               ))}
 
               {!isLoading && messages.length > 1 && messages[messages.length - 1].role === "assistant" && (
                 <div className="flex flex-wrap gap-2 mt-4 ml-12 mb-2">
-                  <span className="text-xs text-[#a3a6af] w-full mb-1">Suggested follow-ups:</span>
+                  <span className="text-xs text-muted-foreground w-full mb-1">Suggested follow-ups:</span>
                   {getSuggestedQuestions(messages[messages.length - 1].content).map((q, i) => (
-                    <Button
+                    <button
                       key={i}
-                      variant="outline"
-                      size="sm"
-                      className="text-xs rounded-full bg-white hover:bg-[#f2f2f3]"
+                      type="button"
+                      className="press inline-flex cursor-pointer items-center rounded-full border border-border bg-surface/85 px-3.5 py-1.5 text-left text-xs font-medium text-foreground shadow-xs backdrop-blur-sm transition-colors hover:bg-muted"
                       onClick={() => setInputMessage(q)}
                     >
                       {q}
-                    </Button>
+                    </button>
                   ))}
                 </div>
               )}
 
               {isLoading && (
                 <div className="flex items-start space-x-3">
-                  <div className="p-2 rounded-full bg-[#fbe1d1]">
-                    <Bot className="h-4 w-4 text-[#5d2a1a]" />
+                  <div className="p-2 rounded-full bg-[#fbe1d1] dark:bg-[#5d2a1a]">
+                    <Bot className="h-4 w-4 text-[#5d2a1a] dark:text-[#fbe1d1]" />
                   </div>
                   <div className="flex-1">
-                    <div className="p-3 rounded-2xl bg-[#f2f2f3] inline-block">
+                    <div className="p-3 rounded-2xl bg-muted inline-block">
                       <div className="flex items-center space-x-2">
-                        <Loader2 className="h-4 w-4 animate-spin text-[#17191c]" />
-                        <span className="text-sm text-[#17191c] font-medium animate-pulse">Dr. AI is analyzing your symptoms...</span>
+                        <Loader2 className="h-4 w-4 animate-spin text-foreground" />
+                        <span className="text-sm text-foreground font-medium animate-pulse">Dr. AI is analyzing your symptoms...</span>
                       </div>
                     </div>
                   </div>
@@ -339,59 +362,66 @@ You can also try:
 
           {/* Quick Questions */}
           {messages.length === 1 && (
-            <div className="p-4 border-t border-[#ececec] bg-[#fafafb]">
-              <h4 className="text-sm font-medium text-[#17191c] mb-2">Quick Questions:</h4>
+            <div className="p-4 border-t border-border bg-muted/40">
+              <h4 className="text-sm font-medium text-foreground mb-2">Quick Questions:</h4>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
                 {quickQuestions.map((question, index) => (
-                  <Button
+                  <button
                     key={index}
-                    variant="outline"
-                    size="sm"
-                    className="text-left justify-start h-auto p-2 text-xs bg-white hover:bg-[#fafafb] text-[#17191c]"
+                    type="button"
+                    className="press flex cursor-pointer items-start gap-2.5 rounded-2xl border border-border bg-surface/85 px-3.5 py-2.5 text-left text-xs font-medium text-foreground shadow-xs backdrop-blur-sm transition-colors hover:bg-muted"
                     onClick={() => setInputMessage(question)}
                   >
-                    <MessageCircle className="h-3 w-3 mr-2 flex-shrink-0" />
-                    {question}
-                  </Button>
+                    <MessageCircle className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+                    <span>{question}</span>
+                  </button>
                 ))}
               </div>
             </div>
           )}
 
           {/* Input */}
-          <div className="p-4 border-t border-[#ececec]">
-            <div className="flex space-x-2">
-              <div className="flex-1 relative">
-                <Input
+          <div className="border-t border-border p-4">
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <GlassInput
+                  size="lg"
                   value={inputMessage}
-                  onChange={(e) => setInputMessage(e.target.value)}
-                  onKeyPress={handleKeyPress}
+                  onValueChange={setInputMessage}
+                  onKeyDown={handleKeyPress}
                   placeholder="Describe your symptoms or ask a health question..."
                   disabled={isLoading}
-                  className="pr-12"
+                  clearLabel="Clear chat message"
                 />
-                {typeof window !== "undefined" && "webkitSpeechRecognition" in window && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="absolute right-1 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0"
-                    onClick={isListening ? stopListening : startListening}
-                    disabled={isLoading}
-                  >
-                    {isListening ? (
-                      <MicOff className="h-4 w-4 text-red-500" />
-                    ) : (
-                      <Mic className="h-4 w-4 text-[#a3a6af]" />
-                    )}
-                  </Button>
-                )}
               </div>
-              <Button onClick={sendMessage} disabled={!inputMessage.trim() || isLoading} className="bg-[#17191c] text-white rounded-full">
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-              </Button>
+              {speechSupported && (
+                <GlassButton
+                  type="button"
+                  size="lg"
+                  onClick={isListening ? stopListening : startListening}
+                  disabled={isLoading}
+                  material={isListening ? "tinted" : "clear"}
+                  className={`w-12 !px-0 ${isListening ? "bg-rose-600 text-white" : ""}`}
+                  icon={isListening ? <MicOff /> : <Mic />}
+                  aria-label={isListening ? "Stop voice dictation" : "Dictate message"}
+                />
+              )}
+              <GlassButton
+                type="button"
+                size="lg"
+                material="tinted"
+                className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                onClick={sendMessage}
+                disabled={!inputMessage.trim() || isLoading}
+                icon={isLoading ? <Loader2 className="animate-spin" /> : <Send />}
+                iconPosition="start"
+                aria-label="Send message"
+              >
+                Send
+              </GlassButton>
             </div>
-            <p className="text-xs text-[#a3a6af] mt-2">
-              Press Enter to send. This AI provides general health information only - consult healthcare professionals
+            <p className="mt-2 text-xs text-muted-foreground">
+              Press Enter to send. This AI provides general health information only — consult healthcare professionals
               for medical advice.
             </p>
           </div>
@@ -399,10 +429,10 @@ You can also try:
       </Card>
 
       {/* Medical Disclaimer */}
-      <Alert className="mt-4 border-[#ececec] bg-[#fafafb]">
-        <Heart className="h-4 w-4 text-[#17191c]" />
-        <AlertDescription className="text-[#17191c]">
-          <strong>Medical Disclaimer:</strong> This AI assistant provides general health information for educational
+      <Alert className="mt-4 border-border bg-surface/80">
+        <Heart className="h-4 w-4 text-foreground" />
+        <AlertDescription className="text-muted-foreground">
+          <strong className="text-foreground">Medical Disclaimer:</strong> This AI assistant provides general health information for educational
           purposes only. It does not replace professional medical advice, diagnosis, or treatment. Always consult
           qualified healthcare professionals for medical concerns.
         </AlertDescription>

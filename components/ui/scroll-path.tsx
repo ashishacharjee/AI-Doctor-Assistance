@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useScroll, useTransform } from "framer-motion";
+import { motion, useTransform, type MotionValue } from "framer-motion";
 import React from "react";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +9,7 @@ export const ScrollPath = ({
   scrollYProgress,
 }: {
   className?: string;
-  scrollYProgress: any;
+  scrollYProgress: MotionValue<number>;
 }) => {
   const pathLength = useTransform(scrollYProgress, [0, 1], [0, 1]);
 

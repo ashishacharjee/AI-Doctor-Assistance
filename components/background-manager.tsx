@@ -1,13 +1,35 @@
-"use client";
+"use client"
 
-import { usePathname } from "next/navigation";
-import { BackgroundAnimationSecondary } from "@/components/ui/background-animation-secondary";
+import React from "react"
 
+/**
+ * Pure DOM ambient gradient backdrop so `dom-snapshot` in Liquid Glass can paint
+ * smooth, colourful forms behind every clear glass control without competing WebGL loops.
+ */
 export function BackgroundManager() {
-  const pathname = usePathname();
-  
-  // Don't show the secondary background on the homepage
-  if (pathname === "/") return null;
-  
-  return <BackgroundAnimationSecondary />;
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 -z-20 overflow-hidden bg-background transition-colors duration-300"
+    >
+      <div
+        className="absolute -top-40 left-[8%] h-[420px] w-[420px] rounded-full opacity-45 dark:opacity-25"
+        style={{
+          background: "radial-gradient(circle, rgba(251, 225, 209, 0.9) 0%, rgba(251, 225, 209, 0) 70%)",
+        }}
+      />
+      <div
+        className="absolute top-[22%] right-[6%] h-[480px] w-[480px] rounded-full opacity-35 dark:opacity-25"
+        style={{
+          background: "radial-gradient(circle, rgba(50, 145, 255, 0.28) 0%, rgba(50, 145, 255, 0) 72%)",
+        }}
+      />
+      <div
+        className="absolute -bottom-36 left-[28%] h-[460px] w-[460px] rounded-full opacity-35 dark:opacity-20"
+        style={{
+          background: "radial-gradient(circle, rgba(16, 185, 129, 0.22) 0%, rgba(16, 185, 129, 0) 72%)",
+        }}
+      />
+    </div>
+  )
 }

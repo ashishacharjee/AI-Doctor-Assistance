@@ -69,11 +69,15 @@ export function CircuitBoard({
       return;
     }
 
-    const checkDark = () => setIsDark(document.documentElement.classList.contains("dark"));
+    const checkDark = () =>
+      setIsDark(
+        document.documentElement.classList.contains("dark") ||
+          document.documentElement.getAttribute("data-theme") === "dark",
+      );
     checkDark();
     
     const observer = new MutationObserver(checkDark);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-theme"] });
     return () => observer.disconnect();
   }, [variant]);
 

@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from "framer-motion"
 import { Phone, AlertTriangle, X } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { GlassButton } from "@/components/liquid-glass"
 import type { EmergencyResult } from "@/lib/emergency-detector"
 
 interface EmergencyAlertProps {
@@ -21,57 +21,72 @@ export function EmergencyAlert({ emergency, onDismiss }: EmergencyAlertProps) {
         initial={{ opacity: 0, scale: 0.95, y: -10 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: -10 }}
-        className={`relative rounded-2xl border-2 p-5 mb-4 shadow-lg ${
+        className={`relative mb-4 rounded-2xl border p-5 shadow-lg backdrop-blur-md ${
           isCritical
-            ? "bg-red-50 border-red-300 shadow-red-200/50"
-            : "bg-amber-50 border-amber-300 shadow-amber-200/50"
+            ? "border-rose-300 bg-rose-50/95 shadow-rose-200/40 dark:border-rose-500/40 dark:bg-rose-950/60 dark:shadow-rose-950/50"
+            : "border-amber-300 bg-amber-50/95 shadow-amber-200/40 dark:border-amber-500/40 dark:bg-amber-950/50 dark:shadow-amber-950/40"
         }`}
         role="alert"
         aria-live="assertive"
       >
-        <Button
-          variant="ghost"
+        <GlassButton
           size="sm"
-          className="absolute top-2 right-2 h-7 w-7 p-0 opacity-60 hover:opacity-100"
+          className="absolute right-2.5 top-2.5 w-8 !px-0"
           onClick={onDismiss}
+          icon={<X />}
           aria-label="Dismiss alert"
-        >
-          <X className="h-4 w-4" />
-        </Button>
+        />
 
-        <div className="flex items-start gap-3">
-          <div className={`p-2.5 rounded-xl ${isCritical ? "bg-red-100" : "bg-amber-100"}`}>
-            <AlertTriangle className={`h-6 w-6 ${isCritical ? "text-red-600 animate-pulse" : "text-amber-600"}`} />
+        <div className="flex items-start gap-3 pr-8">
+          <div
+            className={`rounded-xl p-2.5 ${
+              isCritical ? "bg-rose-100 dark:bg-rose-500/20" : "bg-amber-100 dark:bg-amber-500/20"
+            }`}
+          >
+            <AlertTriangle
+              className={`h-6 w-6 ${
+                isCritical
+                  ? "animate-pulse text-rose-600 dark:text-rose-300"
+                  : "text-amber-600 dark:text-amber-300"
+              }`}
+            />
           </div>
-          <div className="flex-1 min-w-0">
-            <h4 className={`font-bold text-base mb-1 ${isCritical ? "text-red-800" : "text-amber-800"}`}>
-              {isCritical ? "🚨 Medical Emergency Detected" : "⚠️ Urgent Medical Concern"}
+          <div className="min-w-0 flex-1">
+            <h4
+              className={`mb-1 text-base font-bold ${
+                isCritical ? "text-rose-900 dark:text-rose-100" : "text-amber-900 dark:text-amber-100"
+              }`}
+            >
+              {isCritical ? "Medical Emergency Detected" : "Urgent Medical Concern"}
             </h4>
-            <p className={`text-sm leading-relaxed mb-3 ${isCritical ? "text-red-700" : "text-amber-700"}`}>
+            <p
+              className={`mb-3 text-sm leading-relaxed ${
+                isCritical ? "text-rose-800 dark:text-rose-200" : "text-amber-800 dark:text-amber-200"
+              }`}
+            >
               {emergency.message}
             </p>
 
             {isCritical && (
               <div className="flex flex-wrap gap-2">
-                <a href="tel:102">
-                  <Button
-                    size="sm"
-                    className="bg-red-600 hover:bg-red-700 text-white shadow-lg shadow-red-600/30 font-bold"
-                  >
-                    <Phone className="h-4 w-4 mr-1.5" />
-                    Call 102 (Ambulance)
-                  </Button>
-                </a>
-                <a href="tel:108">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-red-300 text-red-700 hover:bg-red-100 font-bold"
-                  >
-                    <Phone className="h-4 w-4 mr-1.5" />
-                    Call 108 (Emergency)
-                  </Button>
-                </a>
+                <GlassButton
+                  asChild
+                  size="sm"
+                  material="tinted"
+                  className="bg-rose-600 text-white"
+                  icon={<Phone />}
+                  iconPosition="start"
+                >
+                  <a href="tel:102">Call 102 (Ambulance)</a>
+                </GlassButton>
+                <GlassButton
+                  asChild
+                  size="sm"
+                  icon={<Phone />}
+                  iconPosition="start"
+                >
+                  <a href="tel:108">Call 108 (Emergency)</a>
+                </GlassButton>
               </div>
             )}
           </div>

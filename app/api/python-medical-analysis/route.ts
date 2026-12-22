@@ -1,53 +1,107 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { spawn } from "child_process"
 import path from "path"
+import { detectEmergency } from "@/lib/emergency-detector"
+
+function fallbackAnalysis(symptomsText: string) {
+  const emergency = detectEmergency(symptomsText)
+  if (emergency.level === "critical") {
+    return {
+      condition: "Medical Emergency",
+      severity: "Critical",
+      urgency: "Immediate",
+      confidence: 0.95,
+      recommendations: [
+        "Call 102 (Ambulance) or 108 (Emergency Services) immediately",
+        "Go to the nearest emergency room",
+        "Do not delay medical care",
+      ],
+      red_flags: emergency.keywords,
+    }
+  }
+
+  const lower = symptomsText.toLowerCase()
+  const isModerate =
+    emergency.level === "warning" ||
+    /fever|vomiting|diarrhea|migraine|infection|breathing|asthma|persistent/.test(lower)
+
+  return {
+    condition: isModerate ? "Symptom Pattern Requiring Medical Evaluation" : "Mild Self-Limiting Symptoms",
+    severity: isModerate ? "Moderate" : "Mild",
+    urgency: isModerate ? "Within 24–48 hours" : "Routine / Self-care",
+    confidence: 0.72,
+    recommendations: [
+      "Stay hydrated and get adequate rest",
+      "Monitor temperature and symptom progression",
+      "Consult a qualified physician if symptoms persist or worsen",
+    ],
+    red_flags: emergency.keywords,
+  }
+}
+
+let pythonUnavailable = false
 
 export async function POST(request: NextRequest) {
   try {
-    const { symptoms, patientContext } = await request.json()
+    const body = await request.json().catch(() => ({}))
+    const { symptoms, patientContext } = body as { symptoms?: unknown; patientContext?: unknown }
 
-    if (!symptoms) {
+    const symptomsText = Array.isArray(symptoms)
+      ? symptoms.join(", ")
+      : typeof symptoms === "string"
+        ? symptoms
+        : ""
+
+    if (!symptomsText.trim()) {
       return NextResponse.json({ error: "Symptoms are required" }, { status: 400 })
     }
 
-    // Call Python medical analysis service
     const pythonScript = path.join(process.cwd(), "scripts", "medical-ai-service.py")
+    const command = process.platform === "win32" ? "python" : "python3"
 
-    return new Promise<NextResponse>((resolve) => {
-      const command = process.platform === "win32" ? "python" : "python3"
-      const python = spawn(command, [pythonScript])
+    const pyResult = pythonUnavailable
+      ? null
+      : await new Promise<Record<string, unknown> | null>((resolve) => {
+          let settled = false
+          const finish = (val: Record<string, unknown> | null, markUnavailable = false) => {
+            if (settled) return
+            settled = true
+            if (markUnavailable) pythonUnavailable = true
+            clearTimeout(timer)
+            resolve(val)
+          }
+          const timer = setTimeout(() => {
+            try {
+              pyProcess?.kill()
+            } catch {}
+            finish(null, true)
+          }, 900)
+          let pyProcess: ReturnType<typeof spawn> | null = null
+          try {
+            const py = spawn(command, [pythonScript])
+            pyProcess = py
+            let dataString = ""
+            py.on("error", () => finish(null, true))
+            py.stdout.on("data", (d) => {
+              dataString += d.toString()
+            })
+            py.on("close", (code) => {
+              if (code !== 0 || !dataString.trim()) return finish(null, true)
+              try {
+                finish(JSON.parse(dataString), false)
+              } catch {
+                finish(null, false)
+              }
+            })
+            py.stdin.write(JSON.stringify({ symptoms: symptomsText, patientContext }))
+            py.stdin.end()
+          } catch {
+            finish(null, true)
+          }
+        })
 
-      let dataString = ""
-      let errorString = ""
-
-      // Send input to Python script
-      python.stdin.write(JSON.stringify({ symptoms, patientContext }))
-      python.stdin.end()
-
-      python.stdout.on("data", (data) => {
-        dataString += data.toString()
-      })
-
-      python.stderr.on("data", (data) => {
-        errorString += data.toString()
-      })
-
-      python.on("close", (code) => {
-        if (code !== 0) {
-          console.error("Python script error:", errorString)
-          resolve(NextResponse.json({ error: "Failed to analyze symptoms" }, { status: 500 }))
-          return
-        }
-
-        try {
-          const analysis = JSON.parse(dataString)
-          resolve(NextResponse.json({ analysis }))
-        } catch (parseError) {
-          console.error("Failed to parse Python output:", parseError)
-          resolve(NextResponse.json({ error: "Failed to process analysis" }, { status: 500 }))
-        }
-      })
-    })
+    const analysis = pyResult ?? fallbackAnalysis(symptomsText)
+    return NextResponse.json({ analysis })
   } catch (error) {
     console.error("Error in Python medical analysis:", error)
     return NextResponse.json({ error: "Internal server error" }, { status: 500 })

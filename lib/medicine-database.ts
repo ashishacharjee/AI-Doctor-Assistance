@@ -10365,7 +10365,87 @@ export const medicineDatabase: Medicine[] = [
     "general care"
   ],
   "barcode": "8901030300071"
-}
+},
+  {
+    id: "472",
+    name: "Nitroglycerin",
+    genericName: "Nitroglycerin (Glyceryl Trinitrate)",
+    brand: "Sorbitrate",
+    strength: "0.5mg",
+    form: "Sublingual Tablet",
+    price: 42,
+    manufacturer: "Abbott",
+    description: "Fast-acting vasodilator used for acute angina relief and chest pain emergency care.",
+    uses: ["Angina", "Chest Pain", "Cardiac Care"],
+    sideEffects: ["Headache", "Dizziness", "Low blood pressure", "Flushing"],
+    dosage: "1 tablet placed under the tongue as directed by a cardiologist",
+    precautions: ["Sit down before taking", "Do not combine with sildenafil/tadalafil", "Seek emergency 102/108 care if pain persists"],
+    category: "Cardiovascular",
+    prescriptionRequired: true,
+    availability: "In Stock",
+    conditions: ["angina", "chest pain", "heart attack", "cardiac care"],
+    barcode: "8901030300072",
+  },
+  {
+    id: "473",
+    name: "Clove Oil",
+    genericName: "Eugenol (Clove Oil)",
+    brand: "Clove Dental Drops",
+    strength: "100% Pure",
+    form: "Topical Drops",
+    price: 65,
+    manufacturer: "Dabur",
+    description: "Topical natural dental analgesic used for temporary relief of toothache and gum pain.",
+    uses: ["Toothache", "Dental Cavity Pain", "Gum Discomfort"],
+    sideEffects: ["Mild tingling", "Local gum irritation if overused"],
+    dosage: "Dab a small amount onto a cotton swab and apply gently to the affected tooth",
+    precautions: ["For external dental application only", "Do not swallow", "See a dentist for cavity treatment"],
+    category: "Dental Care",
+    prescriptionRequired: false,
+    availability: "In Stock",
+    conditions: ["toothache", "dental cavity", "gum pain"],
+    barcode: "8901030300073",
+  },
+  {
+    id: "474",
+    name: "Glucose Powder",
+    genericName: "Dextrose Monohydrate + Vitamin D + Calcium",
+    brand: "Glucon-D",
+    strength: "500g",
+    form: "Oral Powder",
+    price: 115,
+    manufacturer: "Zydus Wellness",
+    description: "Fast-absorbing oral glucose powder for rapid hypoglycemia recovery and dehydration energy support.",
+    uses: ["Hypoglycemia", "Low Blood Sugar", "Fatigue", "Dehydration"],
+    sideEffects: ["Rare GI upset if taken in excess"],
+    dosage: "Dissolve 2–3 tablespoons in a glass of water as needed",
+    precautions: ["Monitor blood glucose closely in diabetes", "Seek medical help if consciousness is impaired"],
+    category: "Supplement",
+    prescriptionRequired: false,
+    availability: "In Stock",
+    conditions: ["hypoglycemia", "low blood sugar", "weakness", "dehydration"],
+    barcode: "8901030300074",
+  },
+  {
+    id: "475",
+    name: "Emollient Moisturizer",
+    genericName: "Liquid Paraffin + Calamine / Ceramides",
+    brand: "Cetaphil / Caladryl",
+    strength: "100ml",
+    form: "Lotion",
+    price: 245,
+    manufacturer: "Galderma",
+    description: "Soothing barrier-repair moisturizer for dry skin, eczema flare-ups, and mild itching.",
+    uses: ["Eczema", "Dry Skin", "Itching", "Skin Rash"],
+    sideEffects: ["Rare mild skin sensitivity"],
+    dosage: "Apply generously to affected skin 2–3 times daily, especially after bathing",
+    precautions: ["For external use only", "Avoid broken or actively infected skin"],
+    category: "Dermatological",
+    prescriptionRequired: false,
+    availability: "In Stock",
+    conditions: ["eczema", "dry skin", "itching", "rash", "contact dermatitis"],
+    barcode: "8901030300075",
+  }
 ]
 
 // Helper functions for autocomplete and suggestions
@@ -10407,25 +10487,104 @@ export function getConditionSuggestions(query: string): string[] {
   return Array.from(suggestions).slice(0, 10).sort()
 }
 
+const SEARCH_ALIASES: Record<string, string[]> = {
+  antihistamines: ["antihistamine"],
+  antibiotics: ["antibiotic"],
+  analgesics: ["analgesic"],
+  painkillers: ["analgesic", "nsaid", "paracetamol", "ibuprofen"],
+  painkiller: ["analgesic", "nsaid"],
+  antacids: ["antacid", "ppi"],
+  antifungals: ["antifungal"],
+  supplements: ["supplement", "vitamins/supplements"],
+  vitamins: ["supplement", "vitamin", "vitamins/supplements"],
+  decongestants: ["decongestant"],
+  steroids: ["corticosteroid"],
+  nsaids: ["nsaid"],
+}
+
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[+/,()[\]-]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+function escapeRegExp(str: string): string {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function tokenMatchesText(text: string, token: string): boolean {
+  if (!token) return true
+  if (token.length === 1) {
+    return new RegExp(`\\b${escapeRegExp(token)}\\b`).test(text)
+  }
+  if (text.includes(token)) return true
+
+  const aliases = SEARCH_ALIASES[token]
+  if (aliases && aliases.some((alias) => text.includes(alias))) return true
+
+  if (token.endsWith("ies") && token.length > 4) {
+    const singular = `${token.slice(0, -3)}y`
+    if (text.includes(singular)) return true
+  } else if (token.endsWith("s") && token.length > 3) {
+    const singular = token.slice(0, -1)
+    if (text.includes(singular)) return true
+  }
+
+  return false
+}
+
 export function searchMedicines(query: string): Medicine[] {
   if (!query.trim()) return medicineDatabase
 
-  const searchTerm = query.toLowerCase().trim()
+  const rawLower = query.toLowerCase().trim()
+  const normalizedQuery = normalizeSearchText(query)
+  const tokens = normalizedQuery.split(" ").filter(Boolean)
 
-  return medicineDatabase.filter((medicine) => {
-    const searchFields = [
-      medicine.name.toLowerCase(),
-      medicine.genericName.toLowerCase(),
-      medicine.brand.toLowerCase(),
-      medicine.category.toLowerCase(),
-      ...medicine.uses.map((use) => use.toLowerCase()),
-      ...medicine.conditions.map((condition) => condition.toLowerCase()),
+  const scored: { medicine: Medicine; score: number }[] = []
+
+  for (const medicine of medicineDatabase) {
+    const nameLower = medicine.name.toLowerCase()
+    const genericLower = medicine.genericName.toLowerCase()
+    const brandLower = medicine.brand.toLowerCase()
+    const categoryLower = medicine.category.toLowerCase()
+
+    const primaryNorm = [nameLower, genericLower, brandLower].map(normalizeSearchText)
+    const fields = [
+      nameLower,
+      genericLower,
+      brandLower,
+      categoryLower,
+      ...medicine.uses.map((u) => u.toLowerCase()),
+      ...medicine.conditions.map((c) => c.toLowerCase()),
     ]
+    const normFields = fields.map(normalizeSearchText)
+    const combinedText = normFields.join(" ")
 
-    return searchFields.some(
-      (field) => field.includes(searchTerm) || searchTerm.split(" ").every((term) => field.includes(term)),
-    )
-  })
+    const matchesExact =
+      nameLower === rawLower ||
+      genericLower === rawLower ||
+      brandLower === rawLower ||
+      primaryNorm.includes(normalizedQuery)
+
+    const matchesAllTokens = tokens.length > 0 && tokens.every((t) => tokenMatchesText(combinedText, t))
+    const matchesPhrase = normFields.some((f) => f.includes(normalizedQuery)) || fields.some((f) => f.includes(rawLower))
+
+    if (!matchesExact && !matchesPhrase && !matchesAllTokens) continue
+
+    let score = 100
+    if (matchesExact) score = 1000
+    else if (primaryNorm.some((f) => f.startsWith(normalizedQuery))) score = 700
+    else if (primaryNorm.some((f) => f.includes(normalizedQuery))) score = 500
+    else if (normFields.some((f) => f === normalizedQuery)) score = 450
+    else if (matchesPhrase) score = 300
+    else if (tokens.every((t) => tokenMatchesText(primaryNorm.join(" "), t))) score = 200
+
+    scored.push({ medicine, score })
+  }
+
+  return scored.sort((a, b) => b.score - a.score).map((item) => item.medicine)
 }
 
 // Simple Levenshtein distance for fuzzy matching
@@ -10542,6 +10701,21 @@ export function getAvailableMedicines(): Medicine[] {
   return medicineDatabase.filter((medicine) => medicine.availability === "In Stock")
 }
 
+interface OpenFdaLabelRecord {
+  openfda?: {
+    brand_name?: string[]
+    generic_name?: string[]
+    route?: string[]
+    manufacturer_name?: string[]
+    pharm_class_epc?: string[]
+  }
+  active_ingredient?: string[]
+  indications_and_usage?: string[]
+  adverse_reactions?: string[]
+  dosage_and_administration?: string[]
+  warnings?: string[]
+}
+
 export async function searchMedicinesAsync(query: string): Promise<Medicine[]> {
   const localResults = searchMedicines(query)
   if (localResults.length > 0) return localResults
@@ -10552,10 +10726,10 @@ export async function searchMedicinesAsync(query: string): Promise<Medicine[]> {
     const safeQuery = encodeURIComponent(query.toLowerCase())
     const res = await fetch(`https://api.fda.gov/drug/label.json?search=openfda.brand_name:"${safeQuery}"+openfda.generic_name:"${safeQuery}"&limit=5`)
     if (!res.ok) return []
-    const data = await res.json()
+    const data = (await res.json()) as { results?: OpenFdaLabelRecord[] }
     if (!data.results || data.results.length === 0) return []
 
-    return data.results.map((r: any, idx: number) => {
+    return data.results.map((r, idx) => {
       const brand = r.openfda?.brand_name?.[0] || "Unknown Brand"
       const generic = r.openfda?.generic_name?.[0] || query
       const name = brand !== "Unknown Brand" ? brand : generic

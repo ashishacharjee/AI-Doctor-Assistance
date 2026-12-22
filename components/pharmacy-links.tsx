@@ -15,6 +15,7 @@ interface Pharmacy {
   appScheme?: string
   playStore?: string
   color: string
+  textColor?: string
   logoText: string
 }
 
@@ -24,7 +25,7 @@ const pharmacies: Pharmacy[] = [
     webUrl: "https://pharmeasy.in/search/all?name={query}",
     appScheme: "pharmeasy://",
     playStore: "https://play.google.com/store/apps/details?id=com.pharmeasy",
-    color: "#10847E",
+    color: "#0D736E",
     logoText: "PE",
   },
   {
@@ -32,7 +33,7 @@ const pharmacies: Pharmacy[] = [
     webUrl: "https://www.netmeds.com/catalogsearch/result?q={query}",
     appScheme: "netmeds://",
     playStore: "https://play.google.com/store/apps/details?id=com.netmeds.app",
-    color: "#28A745",
+    color: "#1D7A34",
     logoText: "NM",
   },
   {
@@ -40,7 +41,7 @@ const pharmacies: Pharmacy[] = [
     webUrl: "https://www.1mg.com/search/all?name={query}",
     appScheme: "onemg://",
     playStore: "https://play.google.com/store/apps/details?id=com.aranoah.healthkart.plus",
-    color: "#FF6F61",
+    color: "#C9372C",
     logoText: "1mg",
   },
   {
@@ -56,6 +57,7 @@ const pharmacies: Pharmacy[] = [
     webUrl: "https://www.zeelabpharmacy.com/search?q={query}",
     playStore: "https://play.google.com/store/apps/details?id=com.zeelabpharmacy",
     color: "#FF9800",
+    textColor: "#17191C",
     logoText: "ZP",
   },
 ]
@@ -65,12 +67,14 @@ const instantDeliveryApps: Pharmacy[] = [
     name: "Swiggy Instamart",
     webUrl: "https://www.swiggy.com/instamart/search?q={query}",
     color: "#FC8019",
+    textColor: "#17191C",
     logoText: "SI",
   },
   {
     name: "Blinkit",
     webUrl: "https://blinkit.com/s/?q={query}",
     color: "#F8CB46",
+    textColor: "#17191C",
     logoText: "BK",
   },
   {
@@ -82,7 +86,7 @@ const instantDeliveryApps: Pharmacy[] = [
   {
     name: "Flipkart Minutes",
     webUrl: "https://www.flipkart.com/search?q={query}",
-    color: "#2874F0",
+    color: "#1D5FCC",
     logoText: "FM",
   }
 ]
@@ -124,13 +128,14 @@ export function PharmacyLinks({ medicineName, genericName }: PharmacyLinksProps)
         {pharmacies.map((pharmacy) => (
           <button
             key={pharmacy.name}
+            type="button"
             onClick={() => handlePharmacyClick(pharmacy)}
-            className="flex items-center justify-between p-4 bg-card hover:bg-accent rounded-xl border transition-all hover:shadow-md group text-left"
+            className="press flex items-center justify-between rounded-2xl border border-border bg-surface/85 p-4 text-left transition-all hover:bg-muted/70 hover:shadow-md group"
           >
             <div className="flex items-center gap-4">
               <div
-                className="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shadow-sm"
-                style={{ backgroundColor: pharmacy.color }}
+                className="w-12 h-12 rounded-full flex items-center justify-center font-bold text-sm shadow-sm"
+                style={{ backgroundColor: pharmacy.color, color: pharmacy.textColor ?? "#FFFFFF" }}
               >
                 {pharmacy.logoText}
               </div>
@@ -149,8 +154,8 @@ export function PharmacyLinks({ medicineName, genericName }: PharmacyLinksProps)
         <button
           onClick={() => setShowInstant(!showInstant)}
           className={cn(
-            "flex items-center justify-between p-4 bg-gradient-to-r from-orange-50 to-purple-50 hover:from-orange-100 hover:to-purple-100 rounded-xl border border-orange-100 transition-all hover:shadow-md group text-left",
-            showInstant && "ring-2 ring-orange-200"
+            "flex items-center justify-between rounded-xl border border-orange-200/80 bg-gradient-to-r from-orange-50 to-purple-50 p-4 text-left transition-all hover:from-orange-100 hover:to-purple-100 hover:shadow-md dark:border-orange-500/30 dark:from-orange-950/50 dark:to-purple-950/50 dark:hover:from-orange-950/70 dark:hover:to-purple-950/70 group",
+            showInstant && "ring-2 ring-orange-300 dark:ring-orange-500/50"
           )}
         >
           <div className="flex items-center gap-4">
@@ -182,30 +187,17 @@ export function PharmacyLinks({ medicineName, genericName }: PharmacyLinksProps)
             {instantDeliveryApps.map((app) => (
               <button
                 key={app.name}
+                type="button"
                 onClick={() => handlePharmacyClick(app)}
-                className="flex items-center justify-between p-4 bg-card hover:bg-accent rounded-xl border transition-all hover:shadow-md group text-left"
+                className="press flex items-center justify-between rounded-2xl border border-border bg-surface/85 p-4 text-left transition-all hover:bg-muted/70 hover:shadow-md group"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-full flex items-center justify-center shadow-sm overflow-hidden bg-white border">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img 
-                      src={`https://logo.clearbit.com/${app.name.toLowerCase().includes('swiggy') ? 'swiggy.com' : app.name.toLowerCase().includes('blinkit') ? 'blinkit.com' : app.name.toLowerCase().includes('zepto') ? 'zeptonow.com' : 'flipkart.com'}`}
-                      alt={app.name}
-                      className="w-full h-full object-cover p-1"
-                      onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = 'none';
-                        if (target.nextElementSibling) {
-                          (target.nextElementSibling as HTMLElement).style.display = 'flex';
-                        }
-                      }}
-                    />
-                    <div 
-                      className="hidden w-full h-full items-center justify-center text-white font-bold text-xs"
-                      style={{ backgroundColor: app.color }}
-                    >
-                      {app.logoText}
-                    </div>
+                  <div
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold shadow-sm"
+                    style={{ backgroundColor: app.color, color: app.textColor ?? "#FFFFFF" }}
+                    aria-hidden="true"
+                  >
+                    {app.logoText}
                   </div>
                   <div className="flex flex-col">
                     <span className="font-semibold text-foreground text-sm">{app.name}</span>

@@ -278,7 +278,16 @@ function analyzeSymptoms(symptomsInput: string | string[]) {
     .map((s) => s.trim())
     .filter(Boolean)
 
-  const foundConditions = new Map<string, any>()
+  const foundConditions = new Map<
+    string,
+    {
+      name: string
+      probability: number
+      symptoms: string[]
+      severity: "Mild" | "Moderate" | "Severe"
+      matchedSymptoms: string[]
+    }
+  >()
 
   // Fuzzy match keywords against symptom text
   const matchSymptom = (text: string, keyword: string) => {
@@ -309,8 +318,10 @@ function analyzeSymptoms(symptomsInput: string | string[]) {
           }
 
           const existing = foundConditions.get(condition)
-          existing.probability += 25 // Increase probability for each matching symptom
-          existing.matchedSymptoms.push(symptom)
+          if (existing) {
+            existing.probability += 25 // Increase probability for each matching symptom
+            existing.matchedSymptoms.push(symptom)
+          }
         })
       }
     })
@@ -615,7 +626,7 @@ export async function POST(request: NextRequest) {
     // Try AI enhancement using the AI SDK.
     try {
       const { text } = await generateText({
-        model: openai("gpt-4o") as any,
+        model: openai("gpt-4o") as unknown as Parameters<typeof generateText>[0]["model"],
         system: `You are an expert medical AI diagnostician.
 - Always include a medical disclaimer with Indian emergency numbers (102/108).
 - Base your analysis heavily on the provided symptoms. DO NOT hallucinate rare conditions unless specifically indicated.

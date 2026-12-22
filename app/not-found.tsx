@@ -1,12 +1,12 @@
 "use client"
 
 import Link from "next/link"
-import { AnimatedGenerateButton } from "@/components/ui/animated-generate-button"
+import { GlassButton } from "@/components/liquid-glass"
 import "./error-tv.css"
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center p-4">
       <div className="main_wrapper scale-75 md:scale-100">
         <div className="main">
           <div className="antenna">
@@ -78,14 +78,18 @@ export default function NotFound() {
       </div>
       
       <div className="mt-8 text-center space-y-6">
-        <h2 className="text-2xl font-serif text-[#17191c]">Page Not Found</h2>
-        <p className="text-[#777b86]">The page you are looking for doesn't exist or has been moved.</p>
-        <Link href="/">
-          <AnimatedGenerateButton 
-            text="Return Home"
-            loadingText="Return Home"
-          />
-        </Link>
+        <h2 className="text-2xl font-serif text-foreground">Page Not Found</h2>
+        <p className="text-muted-foreground">The page you are looking for doesn&apos;t exist or has been moved.</p>
+        <div className="flex justify-center">
+          <GlassButton
+            asChild
+            size="lg"
+            material="tinted"
+            className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+          >
+            <Link href="/">Return Home</Link>
+          </GlassButton>
+        </div>
       </div>
     </div>
   )

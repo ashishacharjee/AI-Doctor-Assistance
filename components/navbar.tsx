@@ -3,114 +3,436 @@
 import * as React from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { motion, AnimatePresence } from "framer-motion"
-import { Stethoscope, Menu, X } from 'lucide-react'
-import { cn } from "@/lib/utils"
-import { ImageRevealList } from "@/components/ui/image-reveal-list"
+import {
+  Menu,
+  X,
+  Sun,
+  Moon,
+  SlidersHorizontal,
+  Phone,
+  Bell,
+} from "lucide-react"
+import { BrandLogo } from "@/components/brand-logo"
+import {
+  GlassBadge,
+  GlassButton,
+  GlassTabs,
+} from "@/components/liquid-glass"
+import {
+  GlassPopover,
+  GlassPopoverClose,
+  GlassPopoverContent,
+  GlassPopoverDescription,
+  GlassPopoverTitle,
+  GlassPopoverTrigger,
+} from "@/components/liquid-glass/glass-popover"
+import { toast } from "@/components/liquid-glass/glass-toast"
+import { useSiteControls } from "@/components/providers"
 
 const navItems = [
+  { name: "Home", href: "/" },
   { name: "Symptoms", href: "/symptoms" },
   { name: "Medicines", href: "/medicines" },
   { name: "Doctors", href: "/doctors" },
+  { name: "Health Risk", href: "/health-risk" },
+  { name: "Pack", href: "/presentation" },
 ]
+
+function ProgressiveBlurEdge({ side }: { side: "left" | "right" }) {
+  const dir = side === "left" ? "270deg" : "90deg"
+  const stops = [
+    { start: 0, p1: 16.6667, p2: 33.3333, p3: 50, blur: "0.5px" },
+    { start: 16.6667, p1: 33.3333, p2: 50, p3: 66.6667, blur: "1px" },
+    { start: 33.3333, p1: 50, p2: 66.6667, p3: 83.3333, blur: "2px" },
+    { start: 50, p1: 66.6667, p2: 83.3333, p3: 100, blur: "4px" },
+    { start: 66.6667, p1: 83.3333, p2: 100, p3: 116.6667, blur: "8px" },
+  ]
+  return (
+    <span
+      aria-hidden="true"
+      className={`band-blur pointer-events-none absolute inset-y-0 w-[var(--edge)] ${side === "left" ? "left-0" : "right-0"}`}
+    >
+      {stops.map((s, i) => {
+        const mask = `linear-gradient(${dir}, rgb(0 0 0 / 0) ${s.start}%, rgb(0 0 0 / 1) ${s.p1}%, rgb(0 0 0 / 1) ${s.p2}%, rgb(0 0 0 / 0) ${s.p3}%)`
+        return (
+          <span
+            key={i}
+            className="absolute inset-0"
+            style={{
+              maskImage: mask,
+              WebkitMaskImage: mask,
+              backdropFilter: `blur(${s.blur})`,
+              WebkitBackdropFilter: `blur(${s.blur})`,
+            }}
+          />
+        )
+      })}
+    </span>
+  )
+}
 
 export function Navbar() {
   const pathname = usePathname()
-  const [hoveredIndex, setHoveredIndex] = React.useState<number | null>(null)
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false)
+  const { tempo, setTempo, openEmergency, toggleThemeWithSweep, resolvedTheme } = useSiteControls()
+  const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null)
+  const [mobileOpen, setMobileOpen] = React.useState(false)
+  const [scrolled, setScrolled] = React.useState(false)
+  const listRef = React.useRef<HTMLUListElement>(null)
+  const itemRefs = React.useRef<(HTMLAnchorElement | null)[]>([])
+  const shownRef = React.useRef(false)
+  const [pill, setPill] = React.useState<{
+    left: number
+    width: number
+    opacity: number
+    instant: boolean
+  }>({
+    left: 0,
+    width: 0,
+    opacity: 0,
+    instant: true,
+  })
+
+  const activeIdx = React.useMemo(() => {
+    const idx = navItems.findIndex((item) =>
+      item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(item.href + "/"),
+    )
+    return idx >= 0 ? idx : 0
+  }, [pathname])
+
+  const targetIdx = hoveredIdx !== null ? hoveredIdx : activeIdx
+
+  const updatePill = React.useCallback(() => {
+    const list = listRef.current
+    const el = itemRefs.current[targetIdx]
+    if (!list || !el) return
+    const listRect = list.getBoundingClientRect()
+    const elRect = el.getBoundingClientRect()
+    if (elRect.width <= 0) return
+    const isFirst = !shownRef.current
+    shownRef.current = true
+    setPill({
+      left: elRect.left - listRect.left,
+      width: elRect.width,
+      opacity: 1,
+      instant: isFirst,
+    })
+  }, [targetIdx])
+
+  React.useEffect(() => {
+    updatePill()
+    window.addEventListener("resize", updatePill)
+    let cancelled = false
+    document.fonts?.ready.then(() => {
+      if (!cancelled) updatePill()
+    })
+    return () => {
+      cancelled = true
+      window.removeEventListener("resize", updatePill)
+    }
+  }, [updatePill])
+
+  React.useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8)
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
+
+  React.useEffect(() => {
+    setMobileOpen(false)
+  }, [pathname])
+
+  React.useEffect(() => {
+    if (!mobileOpen) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false)
+    }
+    const mq = window.matchMedia("(min-width: 1024px)")
+    const onMqChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileOpen(false)
+    }
+    window.addEventListener("keydown", onKeyDown)
+    mq.addEventListener("change", onMqChange)
+    return () => {
+      window.removeEventListener("keydown", onKeyDown)
+      mq.removeEventListener("change", onMqChange)
+    }
+  }, [mobileOpen])
+
+  const showBarBackdrop = pathname !== "/" || scrolled
 
   return (
-    <motion.header
-      initial={{ y: -100, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ type: "spring", stiffness: 100, damping: 20 }}
-      className="sticky top-0 z-40 bg-white/80 backdrop-blur-sm border-b border-transparent md:border-[#ececec]/50"
-    >
-      <div className="max-w-[1200px] mx-auto px-4 md:px-6 py-4">
-        <div className="flex items-center justify-between">
-          <Link href="/" className="flex items-center space-x-2 shrink-0">
-            <Stethoscope className="h-6 w-6 md:h-7 md:w-7 text-[#17191c]" />
-            <h1 className="text-[17px] md:text-xl font-normal font-serif text-[#17191c] tracking-tight truncate">AI Doctor Assistance</h1>
-          </Link>
-
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center space-x-2" onMouseLeave={() => setHoveredIndex(null)}>
-            {navItems.map((item, index) => {
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/")
-              const isHovered = hoveredIndex === index
-
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  onMouseEnter={() => setHoveredIndex(index)}
-                  className={cn(
-                    "relative px-4 py-2 text-[15px] transition-colors rounded-full",
-                    (isHovered || (!hoveredIndex && isActive)) ? "text-white" : "text-[#17191c]"
-                  )}
-                >
-                  {(isHovered || (!hoveredIndex && isActive)) && (
-                    <motion.div
-                      layoutId="nav-pill"
-                      className="absolute inset-0 bg-[#17191c] rounded-full z-[-1]"
-                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
-                    />
-                  )}
-                  {item.name}
-                </Link>
-              )
-            })}
-          </nav>
-
-          {/* Mobile Menu Toggle */}
-          <button 
-            className="md:hidden p-2 -mr-2 text-[#17191c] focus:outline-none"
-            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+    <>
+      {/* Top Scrolling Advisory Band (copied from liquidglass.onemorethink.dev) */}
+      <div className="relative z-[41] border-b border-rail">
+        <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail sm:w-[calc(100%-3rem)]">
+          <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", bottom: "-0.5px", translate: "-50% 50%" }} />
+          <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", bottom: "-0.5px", translate: "50% 50%" }} />
+          <button
+            type="button"
+            onClick={openEmergency}
+            data-sweep-above=""
+            className="band relative flex h-[var(--band)] w-full cursor-pointer items-center overflow-hidden text-xs font-medium whitespace-nowrap text-foreground outline-offset-[-2px] [--edge:3rem] sm:[--edge:5rem]"
           >
-            {isMobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+            <span className="sr-only">Emergency Contacts: 102 Ambulance and 108 Emergency Services</span>
+            <span aria-hidden="true" className="band-window flex w-full overflow-hidden">
+              <span className="band-track flex w-max min-w-[200%] shrink-0">
+                {[0, 1].map((half) => (
+                  <span key={half} className="flex flex-[1_0_auto] items-center justify-around">
+                    {Array.from({ length: 6 }, (_, i) => (
+                      <span key={i} className="flex shrink-0 items-center">
+                        <span className="px-4">
+                          {i % 2 === 0
+                            ? "Emergency: 102 Ambulance • 108 Emergency"
+                            : "24/7 AI Health Guidance • Tap for Quick Helplines"}
+                        </span>
+                        <i className="size-1 shrink-0 rounded-full bg-faint" />
+                      </span>
+                    ))}
+                  </span>
+                ))}
+              </span>
+            </span>
+            <span aria-hidden="true" className="band-still w-full items-center justify-center">
+              Emergency: 102 Ambulance • 108 Emergency Services
+            </span>
+            <ProgressiveBlurEdge side="left" />
+            <ProgressiveBlurEdge side="right" />
           </button>
         </div>
       </div>
 
-      {/* Mobile Nav Dropdown */}
-      <AnimatePresence>
-        {isMobileMenuOpen && (
-          <motion.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            className="md:hidden overflow-hidden bg-[#f2f2f3] border-t border-[#ececec] shadow-lg absolute w-full rounded-b-3xl"
+      {/* Sticky Rail-Framed Header */}
+      <header className="sticky top-0 z-40 w-full border-b border-rail">
+        <div
+          aria-hidden="true"
+          className={`absolute inset-0 -z-10 transition-[background-color,backdrop-filter] duration-200 ${
+            showBarBackdrop
+              ? "bg-background/80 backdrop-blur-xl backdrop-saturate-150"
+              : "bg-transparent"
+          }`}
+        />
+        <div className="relative mx-auto flex h-16 w-[calc(100%-2rem)] max-w-[1320px] items-center gap-4 border-x border-rail px-4 sm:w-[calc(100%-3rem)] sm:px-6">
+          <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", bottom: "-0.5px", translate: "-50% 50%" }} />
+          <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", bottom: "-0.5px", translate: "50% 50%" }} />
+
+          <div className="flex min-w-0 shrink items-center gap-2.5">
+            <Link href="/" className="press flex min-w-0 items-center gap-2 text-foreground sm:gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-teal-600/25 bg-teal-500/10 p-1.5 text-[#0d9488] dark:border-teal-400/30 dark:bg-teal-400/10 dark:text-[#2dd4bf]">
+                <BrandLogo className="size-full" />
+              </span>
+              <span className="truncate font-serif text-base tracking-tight sm:text-lg">AI Doctor Assistance</span>
+            </Link>
+            <GlassBadge className="hidden shrink-0 bg-emerald-600 text-white sm:inline-flex" dotColor="#a7f3d0">
+              Live
+            </GlassBadge>
+          </div>
+
+          {/* Center Sliding Pill Navigation (copied from liquidglass.onemorethink.dev) */}
+          <nav
+            aria-label="Primary"
+            className="absolute left-1/2 hidden w-max -translate-x-1/2 lg:block"
+            onMouseLeave={() => setHoveredIdx(null)}
           >
-            <div className="px-4 py-8 relative">
-              <ImageRevealList 
-                items={[
-                  {
-                    id: "symptoms",
-                    title: "Symptoms",
-                    number: "01",
-                    href: "/symptoms",
-                    image: "https://images.unsplash.com/photo-1505751172876-fa1923c5c528?q=80&w=400&auto=format&fit=crop"
-                  },
-                  {
-                    id: "medicines",
-                    title: "Medicines",
-                    number: "02",
-                    href: "/medicines",
-                    image: "https://images.unsplash.com/photo-1587854692152-cbe660dbde88?q=80&w=400&auto=format&fit=crop"
-                  },
-                  {
-                    id: "doctors",
-                    title: "Doctors",
-                    number: "03",
-                    href: "/doctors",
-                    image: "https://images.unsplash.com/photo-1638202993928-7267aad84c31?q=80&w=400&auto=format&fit=crop"
-                  }
-                ]}
+            <ul
+              ref={listRef}
+              className="relative flex list-none items-center rounded-full border border-border bg-surface/75 p-1 shadow-[0_1px_2px_rgba(0,0,0,0.04)] backdrop-blur-md"
+            >
+              <li
+                aria-hidden="true"
+                role="presentation"
+                className="pointer-events-none absolute inset-y-1 left-0 rounded-full bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))] transition-[translate,width,opacity] duration-[220ms,220ms,150ms] ease-[var(--ease-drawer)] motion-reduce:transition-opacity"
+                style={{
+                  translate: `${pill.left}px 0`,
+                  width: `${pill.width}px`,
+                  opacity: pill.opacity,
+                  transitionDuration: pill.instant ? "0ms" : undefined,
+                }}
               />
+              {navItems.map((item, i) => {
+                const isActive = i === activeIdx
+                return (
+                  <li key={item.href}>
+                    <Link
+                      ref={(el) => {
+                        itemRefs.current[i] = el
+                      }}
+                      href={item.href}
+                      onMouseEnter={() => setHoveredIdx(i)}
+                      aria-current={isActive ? "page" : undefined}
+                      className={`press relative z-10 flex h-8 cursor-pointer items-center rounded-full px-3.5 text-sm font-medium whitespace-nowrap transition-colors ${
+                        i === targetIdx
+                          ? "text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {item.name}
+                    </Link>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+
+          {/* Right Action Controls */}
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {/* Motion Tempo & Quick Care Popover */}
+            <div className="hidden sm:inline-flex">
+              <GlassPopover>
+                <GlassPopoverTrigger
+                  aria-label="Motion & Care Settings"
+                  className="h-8 w-8 !px-0"
+                >
+                  <SlidersHorizontal />
+                </GlassPopoverTrigger>
+                <GlassPopoverContent align="end" over="edge" className="w-80 dark:text-white">
+                  <GlassPopoverTitle>Interface & Care Controls</GlassPopoverTitle>
+                  <GlassPopoverDescription>
+                    Switch glass spring tempo or preview live care alerts.
+                  </GlassPopoverDescription>
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">Glass Tempo</span>
+                      <GlassTabs
+                        aria-label="Glass Tempo"
+                        size="sm"
+                        value={tempo}
+                        onValueChange={(next) => {
+                          setTempo(next)
+                          toast.info(`Glass tempo set to ${next}`, {
+                            description:
+                              next === "quick"
+                                ? "Snappier 250ms transitions active."
+                                : "Default physics spring tempo active.",
+                          })
+                        }}
+                        options={[
+                          { value: "default", label: "Default" },
+                          { value: "quick", label: "Quick" },
+                        ]}
+                      />
+                    </div>
+                    <div className="flex items-center gap-2 pt-1">
+                      <GlassPopoverClose
+                        className="flex-1"
+                        onClick={() =>
+                          toast.success("Hydration reminder set", {
+                            description: "Stay hydrated — check symptoms anytime.",
+                            action: {
+                              label: "View",
+                              onAction: () => {
+                                window.location.href = "/symptoms"
+                              },
+                            },
+                          })
+                        }
+                      >
+                        <Bell />
+                        Test Alert
+                      </GlassPopoverClose>
+                      <GlassPopoverClose
+                        variant="quiet"
+                        className="flex-1 bg-rose-700 text-white hover:bg-rose-800"
+                        onClick={openEmergency}
+                      >
+                        <Phone />
+                        102 / 108
+                      </GlassPopoverClose>
+                    </div>
+                  </div>
+                </GlassPopoverContent>
+              </GlassPopover>
             </div>
-          </motion.div>
+
+            {/* Theme Switch with sweepPage Wave Transition */}
+            <button
+              type="button"
+              aria-label="Toggle theme"
+              onClick={(e) => toggleThemeWithSweep(e.currentTarget)}
+              className="press inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/75 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <span aria-hidden="true" className="icon-swap">
+                <Sun className="size-4" data-shown={resolvedTheme === "dark" ? "true" : "false"} />
+                <Moon className="size-4" data-shown={resolvedTheme === "light" ? "true" : "false"} />
+              </span>
+            </button>
+
+            {/* Emergency Quick Button on Desktop */}
+            <div className="hidden sm:inline-flex">
+              <GlassButton
+                size="sm"
+                material="tinted"
+                onClick={openEmergency}
+                className="bg-rose-600 text-white"
+                icon={<Phone />}
+                iconPosition="start"
+              >
+                102 / 108
+              </GlassButton>
+            </div>
+
+            {/* Mobile Menu Toggle */}
+            <button
+              type="button"
+              aria-label="Toggle navigation menu"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen((prev) => !prev)}
+              className="press inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/75 text-foreground hover:bg-muted lg:hidden"
+            >
+              <span aria-hidden="true" className="icon-swap">
+                <Menu className="size-4" data-shown={mobileOpen ? "false" : "true"} />
+                <X className="size-4" data-shown={mobileOpen ? "true" : "false"} />
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile Navigation Sheet */}
+        {mobileOpen && (
+          <div
+            role="dialog"
+            aria-label="Mobile Navigation"
+            className="sheet-drop-in border-t border-rail bg-background/95 backdrop-blur-xl lg:hidden"
+          >
+            <div className="mx-auto flex w-[calc(100%-2rem)] max-w-[1320px] flex-col gap-2 border-x border-rail px-4 py-5 sm:w-[calc(100%-3rem)]">
+              {navItems.map((item) => {
+                const isActive =
+                  item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(item.href + "/")
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={`press flex items-center justify-between rounded-2xl px-4 py-3 text-sm font-medium transition-colors ${
+                      isActive
+                        ? "bg-foreground text-background"
+                        : "bg-muted/60 text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <span>{item.name}</span>
+                    <span className="text-xs opacity-60">Open</span>
+                  </Link>
+                )
+              })}
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
+                <GlassButton
+                  size="sm"
+                  material="tinted"
+                  className="flex-1 bg-rose-600 text-white"
+                  onClick={() => {
+                    setMobileOpen(false)
+                    openEmergency()
+                  }}
+                  icon={<Phone />}
+                  iconPosition="start"
+                >
+                  Emergency 102 / 108
+                </GlassButton>
+              </div>
+            </div>
+          </div>
         )}
-      </AnimatePresence>
-    </motion.header>
+      </header>
+    </>
   )
 }

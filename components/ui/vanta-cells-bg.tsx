@@ -1,17 +1,25 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import Script from 'next/script';
+
+interface VantaEffect {
+  destroy: () => void;
+}
+
+interface VantaNamespace {
+  CELLS?: (opts: Record<string, unknown>) => VantaEffect;
+}
 
 export function VantaCellsBg() {
   const vantaRef = useRef<HTMLDivElement>(null);
-  const [vantaEffect, setVantaEffect] = useState<any>(null);
+  const [vantaEffect, setVantaEffect] = useState<VantaEffect | null>(null);
 
   useEffect(() => {
     if (!vantaEffect && vantaRef.current) {
-      if (typeof window !== 'undefined' && (window as any).VANTA && (window as any).VANTA.CELLS) {
+      const vanta = (window as unknown as { VANTA?: VantaNamespace }).VANTA;
+      if (typeof window !== 'undefined' && vanta?.CELLS) {
         setVantaEffect(
-          (window as any).VANTA.CELLS({
+          vanta.CELLS({
             el: vantaRef.current,
             mouseControls: true,
             touchControls: true,
