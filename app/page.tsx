@@ -15,7 +15,6 @@ import {
   UserCheck,
 } from "lucide-react"
 import {
-  GlassActionButton,
   GlassButton,
   GlassCard,
   GlassSlideToConfirm,
@@ -40,6 +39,8 @@ import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { StaggeredGrid } from "@/components/ui/staggered-grid"
 import { useSiteControls } from "@/components/providers"
 import { searchMedicines } from "@/lib/medicine-database"
+import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
+import { playSuccessChime } from "@/lib/sound-effects"
 
 const CARE_COLORS = ["#0a84ff", "#10b981", "#fb7185", "#f59e0b", "#8b5cf6", "#06b6d4"]
 
@@ -104,17 +105,17 @@ const CARE_MODULES = {
   },
   medicines: {
     title: "Medicine OCR & Lookup",
-    summary: "Search 400+ Indian medicines, compare pharmacy links, or scan packaging live with your camera.",
+    summary: "Search 300+ Indian medicines, compare pharmacy links, or scan packaging live with your camera.",
     href: "/medicines",
     cta: "Explore Medicines",
-    metric: "400+ Meds",
+    metric: "300+ Meds",
   },
   doctors: {
     title: "Specialist Finder & Booking",
-    summary: "Filter verified specialists across 17+ fields and schedule appointments with the interactive date reel.",
+    summary: "Filter verified specialists across 11+ fields and schedule appointments with the interactive date reel.",
     href: "/doctors",
     cta: "Find a Doctor",
-    metric: "17+ Fields",
+    metric: "15+ Doctors",
   },
   risk: {
     title: "Health Risk Scoring",
@@ -163,25 +164,25 @@ const FAQ_TILES = [
     value: "accuracy",
     question: "How does AI Symptom Analysis work?",
     answer:
-      "Your input is checked immediately against critical emergency red flags (102/108), matched across 50+ clinical symptom profiles, and optionally refined by AI models when configured.",
+      "Our built-in Clinical Intelligence Engine screens emergency red flags (102/108), scores multi-symptom combinations locally with zero API dependency, and matches Indian medications safely by age and duration.",
   },
   {
     value: "ocr",
     question: "How do I scan a medicine strip?",
     answer:
-      "Open Medicines → Camera Scan or Upload Image. Tesseract.js OCR extracts text directly in your browser and matches against 400+ Indian brands and OpenFDA records.",
+      "Open Medicines → Camera Scan or Upload Image. Tesseract.js OCR and BarcodeDetector extract packaging details locally and look up your catalog.",
   },
   {
     value: "booking",
     question: "Can I book a doctor appointment here?",
     answer:
-      "Yes. On the Doctors page, tap Book on any doctor card to open the appointment dialog with the 3D Glass Date Reel and Slide-to-Confirm flow.",
+      "Yes. On the Doctors page, tap Book on any doctor card to open the appointment dialog with the 3D Glass Date Reel and Slide-to-Confirm flow persisted to Supabase.",
   },
   {
     value: "privacy",
-    question: "Is my personal health data stored?",
+    question: "How is my session data managed?",
     answer:
-      "Symptom queries, OCR scans, and health risk calculations are processed on demand for your session without requiring an account.",
+      "Your symptom assessments, consultation messages, risk scores, and bookings isolate per browser session through PostgreSQL Row-Level Security on Supabase.",
   },
 ]
 
@@ -191,7 +192,6 @@ export default function HomePage() {
   const slideWrapRef = useRef<HTMLDivElement>(null)
   const [activeModule, setActiveModule] = useState<ModuleKey>("symptoms")
 
-  // Connect Hero SlideToConfirm to pullPage so dragging leans the whole page in, and prefetch care routes
   useEffect(() => {
     router.prefetch("/symptoms")
     router.prefetch("/medicines")
@@ -219,8 +219,9 @@ export default function HomePage() {
   }
 
   const handleSlideToExplore = async () => {
+    playSuccessChime()
     const slider = slideWrapRef.current?.querySelector('[role="slider"]')
-    const work = new Promise((resolve) => setTimeout(resolve, 260))
+    const work = new Promise((resolve) => setTimeout(resolve, 140))
     const change = () => navigateAndWait("/symptoms")
 
     if (slider) {
@@ -228,7 +229,7 @@ export default function HomePage() {
         ...sweepFrom(slider, "center"),
         under: null,
         colors: null,
-        tune: { edge: 30, tones: 0.15, linger: 0.3, sink: 1, beat: 380 },
+        tune: { edge: 30, tones: 0.15, linger: 0.25, sink: 1, gather: 120, snap: 120, beat: 120, run: 780 },
         work,
         change,
       })
@@ -248,7 +249,9 @@ export default function HomePage() {
       icon: <Pill className="size-4" />,
       search: async (query, signal) => {
         if (signal.aborted) return []
-        const matches = searchMedicines(query).slice(0, 8)
+        const remote = await queryMedicinesFromSupabase(query)
+        if (signal.aborted) return []
+        const matches = (remote && remote.length > 0 ? remote : searchMedicines(query)).slice(0, 8)
         return matches.map((m) => ({
           value: m.name,
           label: `${m.name} (${m.brand})`,
@@ -278,17 +281,17 @@ export default function HomePage() {
       <Navbar />
 
       <main className="overflow-x-clip">
-        {/* 1. Hero Section — staged blur-to-crisp entrance + Slide-to-Explore pullPage/sweepPage */}
+        {/* 1. Viewport-Fitted Hero Section (fits cleanly on 320px mobile through 1440px+ desktop) */}
         <section className="relative overflow-hidden">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail sm:w-[calc(100%-3rem)]">
-            <div className="relative flex min-h-[max(560px,calc(88svh-var(--band,0px)))] flex-col items-center justify-center px-4 pt-16 pb-20 text-center sm:px-6 sm:pt-24 sm:pb-24">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail sm:w-[calc(100%-3rem)]">
+            <div className="relative flex min-h-[calc(100dvh-var(--band,0px)-3.75rem)] flex-col items-center justify-center px-3.5 py-4 text-center sm:min-h-[min(600px,calc(100dvh-var(--band,0px)-4rem))] sm:px-6 sm:py-6">
               <ArchitecturalGrid cols={13} rows={7} className="opacity-70" />
 
-              <div className="enter mb-6 flex flex-wrap items-center justify-center gap-3" style={{ "--d": "0.05s" } as React.CSSProperties}>
+              <div className="enter mb-3 flex flex-wrap items-center justify-center gap-2 sm:mb-4 sm:gap-3" style={{ "--d": "0.02s" } as React.CSSProperties}>
                 <button
                   type="button"
                   onClick={openEmergency}
-                  className="press inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface/80 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-md"
+                  className="press inline-flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface/85 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-sm backdrop-blur-md"
                 >
                   <span className="relative flex size-2">
                     <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-rose-500 opacity-75" />
@@ -303,28 +306,28 @@ export default function HomePage() {
               </div>
 
               <h1
-                className="enter font-serif text-[40px] leading-[1.04] tracking-[-0.02em] text-balance text-foreground sm:text-[clamp(44px,6vw,84px)]"
-                style={{ "--d": "0.18s" } as React.CSSProperties}
+                className="enter font-serif text-[clamp(28px,4.8vw,64px)] leading-[1.06] tracking-[-0.02em] text-balance text-foreground"
+                style={{ "--d": "0.08s" } as React.CSSProperties}
               >
                 Your Health, Intelligently Guided.
               </h1>
 
               <p
-                className="enter mt-5 max-w-[48ch] text-base leading-relaxed text-balance text-muted-foreground sm:text-[19px]"
-                style={{ "--d": "0.32s", "--rise": "12px" } as React.CSSProperties}
+                className="enter mt-2.5 max-w-[48ch] text-sm leading-relaxed text-balance text-muted-foreground sm:mt-3.5 sm:text-base md:text-lg"
+                style={{ "--d": "0.14s", "--rise": "12px" } as React.CSSProperties}
               >
-                Describe symptoms, scan medicine labels with live OCR, discover specialists, and score health risks — built with tactile WebGL2 Liquid Glass.
+                Describe symptoms with offline clinical AI, scan medicine labels with live OCR, discover specialists, and score health risks.
               </p>
 
-              {/* Hero Slide to Confirm (copies liquidglass.onemorethink.dev hero slider!) */}
+              {/* Hero Slide to Confirm */}
               <div
-                className="enter mt-10 flex w-full justify-center"
-                style={{ "--d": "0.46s", "--rise": "12px" } as React.CSSProperties}
+                className="enter mt-4 flex w-full justify-center sm:mt-5"
+                style={{ "--d": "0.20s", "--rise": "12px" } as React.CSSProperties}
               >
                 <div
                   ref={slideWrapRef}
                   data-sweep-keep=""
-                  className="-mx-20 -mt-12 -mb-28 box-content w-full max-w-[min(24rem,calc(100vw-3rem))] rounded-[80px] px-20 pt-12 pb-28"
+                  className="-mx-4 box-content w-full max-w-[min(22rem,calc(100vw-3rem))] rounded-[48px] px-4 py-1.5 sm:-mx-12 sm:px-12 sm:py-2"
                 >
                   <GlassSlideToConfirm
                     size="xl"
@@ -338,54 +341,82 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Action Buttons (pull & liquid cohesion when dragged together) */}
+              {/* Action Buttons — pull={false} keeps <Link> clicks 100% crisp and reliable on all screens */}
               <div
-                className="enter mt-6 flex flex-wrap items-center justify-center gap-3"
-                style={{ "--d": "0.58s", "--rise": "10px" } as React.CSSProperties}
+                className="enter mt-3.5 flex w-full max-w-2xl flex-wrap items-center justify-center gap-2 sm:mt-4 sm:gap-2.5"
+                style={{ "--d": "0.26s", "--rise": "10px" } as React.CSSProperties}
               >
                 <GlassButton
                   asChild
+                  pull={false}
                   material="tinted"
-                  size="lg"
-                  className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                  size="md"
+                  className="bg-neutral-900 text-white sm:h-11 sm:px-5 sm:text-[15px] dark:bg-white dark:text-neutral-900"
                   icon={<ArrowRight />}
                 >
                   <Link href="/symptoms">Talk to AI Doctor</Link>
                 </GlassButton>
-                <GlassButton asChild size="lg" tint={0.35} icon={<Search />} iconPosition="start">
+                <GlassButton
+                  asChild
+                  pull={false}
+                  size="md"
+                  tint={0.35}
+                  className="sm:h-11 sm:px-5 sm:text-[15px]"
+                  icon={<Search />}
+                  iconPosition="start"
+                >
                   <Link href="/medicines">Search Medicines</Link>
                 </GlassButton>
-                <GlassButton asChild size="lg" tint={0.35} icon={<UserCheck />} iconPosition="start">
+                <GlassButton
+                  asChild
+                  pull={false}
+                  size="md"
+                  tint={0.35}
+                  className="sm:h-11 sm:px-5 sm:text-[15px]"
+                  icon={<UserCheck />}
+                  iconPosition="start"
+                >
                   <Link href="/doctors">Find Doctors</Link>
+                </GlassButton>
+                <GlassButton
+                  asChild
+                  pull={false}
+                  size="md"
+                  tint={0.35}
+                  className="sm:h-11 sm:px-5 sm:text-[15px]"
+                  icon={<HeartPulse />}
+                  iconPosition="start"
+                >
+                  <Link href="/health-risk">Health Risk</Link>
                 </GlassButton>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 2. Unified Multi-Layer GlassSearch (droplets bud off empty field, melt on typing) */}
+        {/* 2. Unified Multi-Layer GlassSearch */}
         <section className="border-t border-rail">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-6 py-20 sm:w-[calc(100%-3rem)] sm:py-28">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-4 py-14 sm:w-[calc(100%-3rem)] sm:px-6 sm:py-20">
             <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
             <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
 
             <div className="mx-auto max-w-2xl text-center">
               <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Instant Unified Lookup</p>
-              <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
+              <h2 className="mt-2 font-serif text-2xl tracking-tight text-foreground sm:text-4xl">
                 Search medicines, symptoms, or specialties
               </h2>
-              <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-                Focus the field to watch its layers bud off as droplets, or type to search all 400+ medicines, symptoms, and specialists at once.
+              <p className="mt-2.5 text-sm text-muted-foreground sm:text-base">
+                Focus the field to watch its layers bud off as droplets, then pick any item to jump straight to that page.
               </p>
             </div>
 
-            <div className="relative isolate mx-auto mt-10 flex min-h-[220px] w-full max-w-xl items-start justify-center pt-6">
+            <div className="relative isolate mx-auto mt-8 flex min-h-[200px] w-full max-w-xl items-start justify-center pt-5">
               <ArchitecturalGrid cols={13} rows={5} />
               <GlassSearch
                 label="Global healthcare search"
                 placeholder="Search Paracetamol, Fever, Cardiology..."
                 layers={searchLayers}
-                layersAfter={900}
+                layersAfter={750}
                 limit={6}
                 className="w-full max-w-md"
                 onAction={(item, layer) => {
@@ -402,68 +433,67 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 3. Architectural Metrics (Fig 0.1 / 0.2 / 0.3 — copied from liquidglass.onemorethink.dev) */}
+        {/* 3. Architectural Metrics (Fig 0.1 / 0.2 / 0.3) */}
         <section className="border-t border-rail">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-6 py-24 sm:w-[calc(100%-3rem)] sm:px-10 md:py-32">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-4 py-14 sm:w-[calc(100%-3rem)] sm:px-10 sm:py-20">
             <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
             <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
 
-            <h2 className="mx-auto max-w-[22ch] text-center font-serif text-3xl leading-[1.08] tracking-tight text-balance text-foreground sm:text-[46px]">
+            <h2 className="mx-auto max-w-[22ch] text-center font-serif text-2xl leading-[1.08] tracking-tight text-balance text-foreground sm:text-[42px]">
               Comprehensive care, built for speed
             </h2>
 
-            <div className="mt-16 grid gap-12 md:mt-20 md:grid-cols-3 md:gap-8">
+            <div className="mt-10 grid gap-8 md:mt-14 md:grid-cols-3 md:gap-8">
               <div className="flex flex-col items-center text-center">
                 <p className="font-mono text-xs text-muted-foreground">Fig 0.1</p>
-                <p className="mt-5 text-[56px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[72px]">
-                  400+
+                <p className="mt-3 text-[44px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[64px]">
+                  320+
                 </p>
-                <p className="mt-4 text-lg font-medium text-foreground">Medicines & OCR</p>
-                <p className="mt-2 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-lg font-medium text-foreground">Medicines & OCR</p>
+                <p className="mt-1.5 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
                   Search Indian brands, generics, side effects, and scan bottle labels directly with your camera.
                 </p>
               </div>
               <div className="flex flex-col items-center text-center">
                 <p className="font-mono text-xs text-muted-foreground">Fig 0.2</p>
-                <p className="mt-5 text-[56px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[72px]">
-                  17+
+                <p className="mt-3 text-[44px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[64px]">
+                  15+
                 </p>
-                <p className="mt-4 text-lg font-medium text-foreground">Medical Specialties</p>
-                <p className="mt-2 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
+                <p className="mt-3 text-lg font-medium text-foreground">Medical Specialists</p>
+                <p className="mt-1.5 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
                   Discover specialists by city or symptom and book appointments using the 3D Glass Date Reel.
                 </p>
               </div>
               <div className="flex flex-col items-center text-center">
                 <p className="font-mono text-xs text-muted-foreground">Fig 0.3</p>
-                <p className="mt-5 text-[56px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[72px]">
+                <p className="mt-3 text-[44px] leading-none font-semibold tracking-[-0.04em] text-foreground tabular-nums sm:text-[64px]">
                   24/7
                 </p>
-                <p className="mt-4 text-lg font-medium text-foreground">AI Triage & Risk</p>
-                <p className="mt-2 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
-                  Instant differential insights, Dr. AI follow-ups, emergency 102/108 alerts, and risk scoring.
+                <p className="mt-3 text-lg font-medium text-foreground">Offline AI Triage</p>
+                <p className="mt-1.5 max-w-[30ch] text-sm leading-relaxed text-muted-foreground">
+                  Zero-API differential clinical reasoning, Dr. AI follow-ups, emergency 102/108 alerts, and risk scoring.
                 </p>
               </div>
             </div>
           </div>
         </section>
 
-        {/* 4. Live Marquee Backdrop + GlassCard `live` + GlassTabs + GlassActionButton */}
+        {/* 4. Interactive Care Modules + Moving Colour Row */}
         <section className="border-t border-rail">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-20 sm:w-[calc(100%-3rem)] sm:px-10 sm:py-28">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-4 py-14 sm:w-[calc(100%-3rem)] sm:px-10 sm:py-20">
             <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
             <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
 
-            <div className="mx-auto max-w-xl text-center mb-12">
-              <h2 className="font-serif text-3xl tracking-tight text-foreground sm:text-4xl">
+            <div className="mx-auto mb-10 max-w-xl text-center">
+              <h2 className="font-serif text-2xl tracking-tight text-foreground sm:text-4xl">
                 Interactive Care Modules
               </h2>
-              <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-                Switch between modules with the travelling magnifying lens — the live glass cards refract the moving colour bands underneath.
+              <p className="mt-2.5 text-sm text-muted-foreground sm:text-base">
+                Switch between modules with the travelling magnifying lens and launch any workflow immediately.
               </p>
             </div>
 
-            <div className="wipe relative flex flex-col items-center justify-center gap-6 overflow-hidden rounded-[28px] py-12 px-4">
-              {/* Moving CSS pills behind the live GlassCards */}
+            <div className="wipe relative flex flex-col items-center justify-center gap-6 overflow-hidden rounded-[28px] px-3 py-10 sm:px-6 sm:py-12">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 flex flex-col justify-center gap-4 overflow-hidden"
@@ -497,7 +527,6 @@ export default function HomePage() {
               </div>
 
               <div className="relative grid w-full max-w-3xl grid-cols-1 gap-5 md:grid-cols-[240px_minmax(0,1fr)]">
-                {/* Small live status GlassCard */}
                 <GlassCard live className="relative flex flex-col justify-between p-5">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-semibold uppercase tracking-wider opacity-60">Status</span>
@@ -508,7 +537,7 @@ export default function HomePage() {
                   </div>
                   <div className="my-4">
                     <p className="text-3xl font-semibold tracking-tight">{mod.metric}</p>
-                    <p className="mt-1 text-xs opacity-70">WebGL2 Glass + Real APIs</p>
+                    <p className="mt-1 text-xs opacity-70">Supabase + Offline Clinical AI</p>
                   </div>
                   <div className="flex items-center gap-2 text-xs font-medium opacity-75">
                     <Camera className="size-3.5" />
@@ -516,7 +545,6 @@ export default function HomePage() {
                   </div>
                 </GlassCard>
 
-                {/* Active module detail GlassCard */}
                 <GlassCard live className="flex flex-col justify-between gap-5 p-6">
                   <div>
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider opacity-60">
@@ -527,26 +555,19 @@ export default function HomePage() {
                     <p className="mt-2 text-sm leading-relaxed opacity-80">{mod.summary}</p>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <GlassActionButton
+                    <GlassButton
+                      asChild
+                      pull={false}
                       size="lg"
                       material="tinted"
                       className="bg-[#0a6cff] text-white"
-                      pendingLabel="Opening"
-                      successLabel="Opened"
-                      onAction={async () => {
-                        await new Promise((r) => setTimeout(r, 350))
-                      }}
-                      sweep={{
-                        from: "center",
-                        colors: ["#0b3fb8", "#0a6cff", "#5aa9ff", "#d6e9ff"],
-                        tune: { edge: 30, tones: 0.15, linger: 0.3, sink: 1, beat: 380 },
-                        change: () => navigateAndWait(mod.href),
-                      }}
+                      icon={<ArrowRight />}
                     >
-                      {mod.cta}
-                    </GlassActionButton>
+                      <Link href={mod.href}>{mod.cta}</Link>
+                    </GlassButton>
                     <GlassButton
                       size="lg"
+                      pull={false}
                       onClick={() =>
                         toast.info(mod.title, {
                           description: mod.summary,
@@ -563,21 +584,20 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* 5. GlassAccordion (Pills -> Cards AND Tiles that part) */}
+        {/* 5. GlassAccordion (Pills & Tiles) */}
         <section className="border-t border-rail">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-6 py-24 sm:w-[calc(100%-3rem)] sm:px-10">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-4 py-14 sm:w-[calc(100%-3rem)] sm:px-10 sm:py-20">
             <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
             <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
 
-            <div className="grid gap-14 lg:grid-cols-2 lg:items-start">
-              {/* Pills Accordion */}
+            <div className="grid gap-12 lg:grid-cols-2 lg:items-start">
               <div>
                 <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Care Workflow</p>
-                <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground">How It Works</h2>
+                <h2 className="mt-2 font-serif text-2xl tracking-tight text-foreground sm:text-3xl">How It Works</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Tap any pill to expand it into a full guide card with step-by-step navigation.
+                  Tap any pill to expand it into a full guide card with direct workflow links.
                 </p>
-                <div className="relative isolate mt-6 flex min-h-[24rem] items-center justify-center rounded-3xl">
+                <div className="relative isolate mt-6 flex min-h-[21rem] items-center justify-center rounded-3xl sm:min-h-[24rem]">
                   <ArchitecturalGrid cols={11} rows={9} />
                   <GlassAccordion defaultValue={["describe"]} className="flex w-full items-center justify-center gap-3 sm:gap-5">
                     <div className="flex flex-col gap-3">
@@ -591,7 +611,14 @@ export default function HomePage() {
                           <GlassAccordionContent>
                             <p className="text-sm leading-relaxed opacity-85">{step.text}</p>
                             <div className="mt-4">
-                              <GlassButton asChild size="sm" material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<ArrowRight />}>
+                              <GlassButton
+                                asChild
+                                pull={false}
+                                size="sm"
+                                material="tinted"
+                                className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
+                                icon={<ArrowRight />}
+                              >
                                 <Link href={step.href}>{step.cta}</Link>
                               </GlassButton>
                             </div>
@@ -604,14 +631,13 @@ export default function HomePage() {
                 </div>
               </div>
 
-              {/* Tiles Accordion */}
               <div>
                 <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">Questions & Answers</p>
-                <h2 className="mt-2 font-serif text-3xl tracking-tight text-foreground">Frequently Asked</h2>
+                <h2 className="mt-2 font-serif text-2xl tracking-tight text-foreground sm:text-3xl">Frequently Asked</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
-                  Tiles step apart from the block and bounce open as you inspect each topic.
+                  Tiles step apart from the block and open smoothly as you inspect each topic.
                 </p>
-                <div className="relative isolate mt-6 flex min-h-[24rem] items-center justify-center rounded-3xl">
+                <div className="relative isolate mt-6 flex min-h-[21rem] items-center justify-center rounded-3xl sm:min-h-[24rem]">
                   <ArchitecturalGrid cols={11} rows={9} />
                   <GlassAccordion variant="tiles" defaultValue={["accuracy"]} className="w-full max-w-md">
                     {FAQ_TILES.map((item) => (
@@ -629,7 +655,7 @@ export default function HomePage() {
                   <div>
                     <div>
                       <p className="pt-3 text-sm leading-relaxed text-muted-foreground">
-                        AI Doctor Assistance uses WebGL2 optical refraction with graceful CSS glass fallbacks across Chrome, Safari, Firefox, and Edge. All symptom triage, drug interactions, and OCR labels are educational clinical aids — call 102 or 108 immediately in acute emergencies.
+                        AI Doctor Assistance pairs WebGL2 optical refraction and Vanta Cells shading with offline-capable clinical intelligence and Supabase Postgres persistence. Always consult a licensed doctor in medical emergencies (102 / 108).
                       </p>
                     </div>
                   </div>
@@ -641,7 +667,7 @@ export default function HomePage() {
 
         {/* 6. Developer Spotlight Grid */}
         <section className="border-t border-rail">
-          <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 sm:w-[calc(100%-3rem)]">
+          <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-3 sm:w-[calc(100%-3rem)] sm:px-4">
             <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
             <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
             <StaggeredGrid showFooter={false} />

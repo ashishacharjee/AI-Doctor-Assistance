@@ -1,10 +1,12 @@
 "use client"
 
 import React from "react"
+import { VantaCellsBg } from "@/components/ui/vanta-cells-bg"
 
 /**
- * Pure DOM ambient gradient backdrop so `dom-snapshot` in Liquid Glass can paint
- * smooth, colourful forms behind every clear glass control without competing WebGL loops.
+ * Dual-layer backdrop:
+ *   1. Light/Dark Vanta.Cells WebGL canvas marked `data-glass-skip` for smooth 60fps interaction
+ *   2. Pure DOM radial ambient glow blobs so WebGL2 Liquid Glass `dom-snapshot` refracts smooth accents
  */
 export function BackgroundManager() {
   return (
@@ -12,6 +14,7 @@ export function BackgroundManager() {
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 -z-20 overflow-hidden bg-background transition-colors duration-300"
     >
+      <VantaCellsBg />
       <div
         className="absolute -top-40 left-[8%] h-[420px] w-[420px] rounded-full opacity-45 dark:opacity-25"
         style={{

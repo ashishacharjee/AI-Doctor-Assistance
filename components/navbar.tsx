@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import {
   Menu,
   X,
@@ -11,6 +11,9 @@ import {
   SlidersHorizontal,
   Phone,
   Bell,
+  Volume2,
+  VolumeX,
+  Sparkles,
 } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
 import {
@@ -35,7 +38,6 @@ const navItems = [
   { name: "Medicines", href: "/medicines" },
   { name: "Doctors", href: "/doctors" },
   { name: "Health Risk", href: "/health-risk" },
-  { name: "Pack", href: "/presentation" },
 ]
 
 function ProgressiveBlurEdge({ side }: { side: "left" | "right" }) {
@@ -73,7 +75,17 @@ function ProgressiveBlurEdge({ side }: { side: "left" | "right" }) {
 
 export function Navbar() {
   const pathname = usePathname()
-  const { tempo, setTempo, openEmergency, toggleThemeWithSweep, resolvedTheme } = useSiteControls()
+  const router = useRouter()
+  const {
+    tempo,
+    setTempo,
+    soundEnabled,
+    toggleSound,
+    openEmergency,
+    toggleThemeWithSweep,
+    replayIntro,
+    resolvedTheme,
+  } = useSiteControls()
   const [hoveredIdx, setHoveredIdx] = React.useState<number | null>(null)
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const [scrolled, setScrolled] = React.useState(false)
@@ -163,16 +175,16 @@ export function Navbar() {
 
   return (
     <>
-      {/* Top Scrolling Advisory Band (copied from liquidglass.onemorethink.dev) */}
+      {/* Top Scrolling Advisory Band */}
       <div className="relative z-[41] border-b border-rail">
-        <div className="relative mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail sm:w-[calc(100%-3rem)]">
+        <div className="relative mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail sm:w-[calc(100%-3rem)]">
           <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", bottom: "-0.5px", translate: "-50% 50%" }} />
           <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", bottom: "-0.5px", translate: "50% 50%" }} />
           <button
             type="button"
             onClick={openEmergency}
             data-sweep-above=""
-            className="band relative flex h-[var(--band)] w-full cursor-pointer items-center overflow-hidden text-xs font-medium whitespace-nowrap text-foreground outline-offset-[-2px] [--edge:3rem] sm:[--edge:5rem]"
+            className="band relative flex h-[var(--band)] w-full cursor-pointer items-center overflow-hidden text-xs font-medium whitespace-nowrap text-foreground outline-offset-[-2px] [--edge:2.5rem] sm:[--edge:5rem]"
           >
             <span className="sr-only">Emergency Contacts: 102 Ambulance and 108 Emergency Services</span>
             <span aria-hidden="true" className="band-window flex w-full overflow-hidden">
@@ -212,23 +224,23 @@ export function Navbar() {
               : "bg-transparent"
           }`}
         />
-        <div className="relative mx-auto flex h-16 w-[calc(100%-2rem)] max-w-[1320px] items-center gap-4 border-x border-rail px-4 sm:w-[calc(100%-3rem)] sm:px-6">
+        <div className="relative mx-auto flex h-14 w-[calc(100%-1.5rem)] max-w-[1320px] items-center gap-2 border-x border-rail px-3 sm:h-16 sm:w-[calc(100%-3rem)] sm:gap-4 sm:px-6">
           <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", bottom: "-0.5px", translate: "-50% 50%" }} />
           <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", bottom: "-0.5px", translate: "50% 50%" }} />
 
-          <div className="flex min-w-0 shrink items-center gap-2.5">
+          <div className="flex min-w-0 shrink items-center gap-2 sm:gap-2.5">
             <Link href="/" className="press flex min-w-0 items-center gap-2 text-foreground sm:gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-teal-600/25 bg-teal-500/10 p-1.5 text-[#0d9488] dark:border-teal-400/30 dark:bg-teal-400/10 dark:text-[#2dd4bf]">
+              <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-teal-600/25 bg-teal-500/10 p-1 text-[#0d9488] sm:size-8 sm:p-1.5 dark:border-teal-400/30 dark:bg-teal-400/10 dark:text-[#2dd4bf]">
                 <BrandLogo className="size-full" />
               </span>
-              <span className="truncate font-serif text-base tracking-tight sm:text-lg">AI Doctor Assistance</span>
+              <span className="truncate font-serif text-sm tracking-tight sm:text-lg">AI Doctor Assistance</span>
             </Link>
             <GlassBadge className="hidden shrink-0 bg-emerald-600 text-white sm:inline-flex" dotColor="#a7f3d0">
               Live
             </GlassBadge>
           </div>
 
-          {/* Center Sliding Pill Navigation (copied from liquidglass.onemorethink.dev) */}
+          {/* Center Sliding Pill Navigation */}
           <nav
             aria-label="Primary"
             className="absolute left-1/2 hidden w-max -translate-x-1/2 lg:block"
@@ -241,7 +253,7 @@ export function Navbar() {
               <li
                 aria-hidden="true"
                 role="presentation"
-                className="pointer-events-none absolute inset-y-1 left-0 rounded-full bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))] transition-[translate,width,opacity] duration-[220ms,220ms,150ms] ease-[var(--ease-drawer)] motion-reduce:transition-opacity"
+                className="pointer-events-none absolute inset-y-1 left-0 rounded-full bg-muted shadow-[inset_0_0_0_1px_hsl(var(--border))] transition-[translate,width,opacity] duration-[180ms,180ms,120ms] ease-[var(--ease-drawer)] motion-reduce:transition-opacity"
                 style={{
                   translate: `${pill.left}px 0`,
                   width: `${pill.width}px`,
@@ -275,8 +287,8 @@ export function Navbar() {
           </nav>
 
           {/* Right Action Controls */}
-          <div className="ml-auto flex shrink-0 items-center gap-2">
-            {/* Motion Tempo & Quick Care Popover */}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            {/* Motion, Sound & Quick Care Popover */}
             <div className="hidden sm:inline-flex">
               <GlassPopover>
                 <GlassPopoverTrigger
@@ -288,7 +300,7 @@ export function Navbar() {
                 <GlassPopoverContent align="end" over="edge" className="w-80 dark:text-white">
                   <GlassPopoverTitle>Interface & Care Controls</GlassPopoverTitle>
                   <GlassPopoverDescription>
-                    Switch glass spring tempo or preview live care alerts.
+                    Adjust glass motion tempo, UI sound feedback, or replay the welcome animation.
                   </GlassPopoverDescription>
                   <div className="flex flex-col gap-3">
                     <div className="flex items-center justify-between gap-2">
@@ -303,14 +315,20 @@ export function Navbar() {
                             description:
                               next === "quick"
                                 ? "Snappier 250ms transitions active."
-                                : "Default physics spring tempo active.",
+                                : "Smooth physics spring tempo active.",
                           })
                         }}
                         options={[
-                          { value: "default", label: "Default" },
                           { value: "quick", label: "Quick" },
+                          { value: "default", label: "Smooth" },
                         ]}
                       />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-muted-foreground">Click Sound FX</span>
+                      <GlassButton size="sm" onClick={toggleSound} icon={soundEnabled ? <Volume2 /> : <VolumeX />} iconPosition="start">
+                        {soundEnabled ? "Sound On" : "Muted"}
+                      </GlassButton>
                     </div>
                     <div className="flex items-center gap-2 pt-1">
                       <GlassPopoverClose
@@ -320,9 +338,7 @@ export function Navbar() {
                             description: "Stay hydrated — check symptoms anytime.",
                             action: {
                               label: "View",
-                              onAction: () => {
-                                window.location.href = "/symptoms"
-                              },
+                              onAction: () => router.push("/symptoms"),
                             },
                           })
                         }
@@ -330,19 +346,45 @@ export function Navbar() {
                         <Bell />
                         Test Alert
                       </GlassPopoverClose>
-                      <GlassPopoverClose
-                        variant="quiet"
-                        className="flex-1 bg-rose-700 text-white hover:bg-rose-800"
-                        onClick={openEmergency}
-                      >
-                        <Phone />
-                        102 / 108
-                      </GlassPopoverClose>
+                      {pathname === "/" ? (
+                        <GlassPopoverClose
+                          variant="quiet"
+                          className="flex-1"
+                          onClick={replayIntro}
+                        >
+                          <Sparkles />
+                          Replay Intro
+                        </GlassPopoverClose>
+                      ) : (
+                        <GlassPopoverClose
+                          variant="quiet"
+                          className="flex-1 bg-rose-700 text-white hover:bg-rose-800"
+                          onClick={openEmergency}
+                        >
+                          <Phone />
+                          102 / 108
+                        </GlassPopoverClose>
+                      )}
                     </div>
                   </div>
                 </GlassPopoverContent>
               </GlassPopover>
             </div>
+
+            {/* Sound Effects Switch */}
+            <button
+              type="button"
+              aria-label="Toggle sound effects"
+              aria-pressed={soundEnabled}
+              onClick={toggleSound}
+              title={soundEnabled ? "Mute button sound effects" : "Enable button sound effects"}
+              className="press inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/75 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <span aria-hidden="true" className="icon-swap">
+                <Volume2 className="size-4" data-shown={soundEnabled ? "true" : "false"} />
+                <VolumeX className="size-4" data-shown={soundEnabled ? "false" : "true"} />
+              </span>
+            </button>
 
             {/* Theme Switch with sweepPage Wave Transition */}
             <button
@@ -362,6 +404,7 @@ export function Navbar() {
               <GlassButton
                 size="sm"
                 material="tinted"
+                pull={false}
                 onClick={openEmergency}
                 className="bg-rose-600 text-white"
                 icon={<Phone />}
@@ -394,7 +437,7 @@ export function Navbar() {
             aria-label="Mobile Navigation"
             className="sheet-drop-in border-t border-rail bg-background/95 backdrop-blur-xl lg:hidden"
           >
-            <div className="mx-auto flex w-[calc(100%-2rem)] max-w-[1320px] flex-col gap-2 border-x border-rail px-4 py-5 sm:w-[calc(100%-3rem)]">
+            <div className="mx-auto flex w-[calc(100%-1.5rem)] max-w-[1320px] flex-col gap-2 border-x border-rail px-3 py-4 sm:w-[calc(100%-3rem)] sm:px-4">
               {navItems.map((item) => {
                 const isActive =
                   item.href === "/" ? pathname === "/" : pathname === item.href || pathname.startsWith(item.href + "/")
@@ -414,9 +457,10 @@ export function Navbar() {
                   </Link>
                 )
               })}
-              <div className="mt-2 flex items-center justify-between gap-2 border-t border-border pt-2">
+              <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2">
                 <GlassButton
                   size="sm"
+                  pull={false}
                   material="tinted"
                   className="flex-1 bg-rose-600 text-white"
                   onClick={() => {

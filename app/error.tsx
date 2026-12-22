@@ -103,6 +103,7 @@ export default function Error({
           </GlassButton>
           <GlassButton
             asChild
+            pull={false}
             size="md"
             material="tinted"
             className="bg-muted text-foreground"

@@ -1658,19 +1658,17 @@ function createEngine(): GlassEngine | null {
   const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT)
   const program = gl.createProgram()
   if (!vs || !fs || !program) return null
+  const attr = 0
+  gl.bindAttribLocation(program, attr, 'a')
   gl.attachShader(program, vs)
   gl.attachShader(program, fs)
   gl.linkProgram(program)
-  // A shader's own status is asked for only when linking fails: every such question waits for
-  // the GPU, and a program that linked has answered it.
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
-    return null
-  }
-  gl.useProgram(program)
+  const parallel = gl.getExtension('KHR_parallel_shader_compile') as { COMPLETION_STATUS_KHR: number } | null
+  let programReady = false
+  let programFailed = false
+  let frostPassAt: WebGLUniformLocation | null = null
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW)
-  const attr = gl.getAttribLocation(program, 'a')
   gl.enableVertexAttribArray(attr)
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
 
@@ -1968,9 +1966,6 @@ function createEngine(): GlassEngine | null {
   const POINTER_NEAR = { reach: 48, after: 600 }
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
-  gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
-  gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
-  gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
   /**
    * The frost's own pass. Frost is 32 readings of the page for every pixel of the glass, most of
    * what the GPU does for a frosted card. From `area` device px of glass up, and where the frost
@@ -1983,9 +1978,6 @@ function createEngine(): GlassEngine | null {
    * frosts by a different amount at every point, and keeps the one pass too.
    */
   const FROST_PASS = { area: 150_000, sigma: 5, texel: 2.5, most: 3 }
-  gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
-  const frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
-  /** What uFrostPass.x holds now. */
   let frostPassHeld = 0
   const frostPic = { tex: null as WebGLTexture | null, fbo: null as WebGLFramebuffer | null, w: 0, h: 0, broken: false }
   /** Makes room in the frost's picture for w × h texels (it only grows). False where this GPU cannot draw into it. */
@@ -3071,6 +3063,12 @@ function createEngine(): GlassEngine | null {
     busy = ranLast || running
     // Motion from outside the engine first: the glass it moves is measured and drawn after it, on this frame.
     if (stepDrivers(dt)) running = busy = true
+    if (!programReady && !finalizeProgram()) {
+      if (programFailed) return
+      ranLast = true
+      wake()
+      return
+    }
     // Buttons melt into each other (COHESION): they are drawn after the rest, once every one has
     // been measured, so each melts into the others as they are on this frame.
     const melting = COHESION.on
@@ -3467,6 +3465,34 @@ function createEngine(): GlassEngine | null {
     startCoast()
     engine = undefined
   })
+
+  const finalizeProgram = () => {
+    if (programReady) return true
+    if (programFailed) return false
+    if (parallel && !gl.getProgramParameter(program, parallel.COMPLETION_STATUS_KHR)) return false
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      for (const s of [vs, fs]) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn('[liquid-glass] shader failed to compile', gl.getShaderInfoLog(s))
+      programFailed = true
+      dead = true
+      for (const v of views) {
+        v.lost()
+        v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+      }
+      startCoast()
+      engine = undefined
+      return false
+    }
+    gl.useProgram(program)
+    gl.uniform1i(gl.getUniformLocation(program, 'uBack'), 0)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFront'), 1)
+    gl.uniform1i(gl.getUniformLocation(program, 'uAround'), 2)
+    gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
+    frostPassAt = gl.getUniformLocation(program, 'uFrostPass')
+    programReady = true
+    for (const v of views) v.dirty = true
+    return true
+  }
+  if (!parallel && !finalizeProgram()) return null
 
   return {
     add: (v) => {

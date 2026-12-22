@@ -28,6 +28,8 @@ import { toast } from "@/components/liquid-glass/glass-toast"
 import { Progress } from "@/components/ui/progress"
 import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { useSiteControls } from "@/components/providers"
+import { saveHealthRiskToSupabase } from "@/lib/supabase/database"
+import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface RiskAssessment {
   total_risk_score: number
@@ -182,13 +184,25 @@ export function HealthRiskCalculator() {
     setAssessment(nextAssessment)
     setDrugInteractions(nextInteractions)
 
+    void saveHealthRiskToSupabase({
+      ...formData,
+      total_risk_score: nextAssessment.total_risk_score,
+      risk_level: nextAssessment.risk_level,
+      risk_factors: nextAssessment.risk_factors,
+      drug_interactions: nextInteractions,
+      recommendations: nextAssessment.recommendations,
+    })
+
     if (nextInteractions.length > 0) {
+      playSoftAlert()
       toast.warning(
         `${nextInteractions.length} medication interaction${nextInteractions.length > 1 ? "s" : ""} detected — review below.`,
       )
     } else if (nextAssessment.risk_level === "High" || nextAssessment.risk_level === "Very High") {
+      playSoftAlert()
       toast.warning(`${nextAssessment.risk_level} risk profile (${nextAssessment.total_risk_score}/100)`)
     } else {
+      playSuccessChime()
       toast.success(`Risk profile calculated: ${nextAssessment.risk_level} (${nextAssessment.total_risk_score}/100)`)
     }
   }
@@ -651,6 +665,7 @@ export function HealthRiskCalculator() {
               <div className="mt-6 flex flex-wrap gap-3 border-t border-border/70 pt-5">
                 <GlassButton
                   asChild
+                  pull={false}
                   size="sm"
                   material="tinted"
                   className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"
@@ -661,11 +676,12 @@ export function HealthRiskCalculator() {
                 </GlassButton>
                 <GlassButton
                   asChild
+                  pull={false}
                   size="sm"
                   material="tinted"
                   className="bg-muted text-foreground"
                 >
-                  <Link href="/symptoms?chat=1">Discuss with Dr. AI</Link>
+                  <Link href="/symptoms?tab=chat">Discuss with Dr. AI</Link>
                 </GlassButton>
               </div>
             </div>

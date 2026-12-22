@@ -9,6 +9,8 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { GlassButton } from "@/components/liquid-glass"
 import { GlassInput } from "@/components/liquid-glass/glass-input"
 import { Send, Bot, User, Loader2, AlertTriangle, Heart, Stethoscope, MessageCircle, Mic, MicOff } from "lucide-react"
+import { loadRecentChatMessagesFromSupabase, saveChatMessageToSupabase } from "@/lib/supabase/database"
+import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface SpeechRecognitionResultEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>
@@ -109,11 +111,32 @@ How can I help you feel better today? You can discuss:
     },
   ])
   const [inputMessage, setInputMessage] = useState("")
+  const [dynamicFollowUps, setDynamicFollowUps] = useState<string[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [isListening, setIsListening] = useState(false)
   const [speechSupported, setSpeechSupported] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null)
+
+  // Hydrate prior session messages from Supabase cleanly
+  useEffect(() => {
+    let active = true
+    void loadRecentChatMessagesFromSupabase().then((rows) => {
+      if (!active || !rows || rows.length === 0) return
+      setMessages((prev) => [
+        prev[0],
+        ...rows.map((r, i) => ({
+          id: `sb-${i}-${r.sender}`,
+          role: r.sender,
+          content: r.content,
+          timestamp: new Date(),
+        })),
+      ])
+    })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
@@ -182,6 +205,7 @@ How can I help you feel better today? You can discuss:
       setMessages((prev) => [...prev, userMessage])
       setInputMessage("")
       setIsLoading(true)
+      void saveChatMessageToSupabase({ sender: "user", content: userMessage.content })
 
       try {
         const response = await fetch("/api/chat-doctor/", {
@@ -189,11 +213,13 @@ How can I help you feel better today? You can discuss:
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             message: userMessage.content,
-            // Send a simple, compact history to the server:
-            chatHistory: messages.slice(-5).map((m) => ({
-              role: m.role,
-              content: m.content,
-            })),
+            chatHistory: messages
+              .filter((m) => m.id !== "welcome")
+              .slice(-6)
+              .map((m) => ({
+                role: m.role,
+                content: m.content,
+              })),
           }),
         })
 
@@ -202,17 +228,27 @@ How can I help you feel better today? You can discuss:
         }
 
         const data = await response.json()
+        const replyText =
+          typeof data?.response === "string" ? data.response : "I had trouble generating a reply."
+        if (Array.isArray(data?.followUps)) {
+          setDynamicFollowUps(data.followUps.map(String))
+        } else {
+          setDynamicFollowUps([])
+        }
 
         const assistantMessage: Message = {
           id: (Date.now() + 1).toString(),
           role: "assistant",
-          content: typeof data?.response === "string" ? data.response : "I had trouble generating a reply.",
+          content: replyText,
           timestamp: new Date(),
         }
 
         setMessages((prev) => [...prev, assistantMessage])
+        playSuccessChime()
+        void saveChatMessageToSupabase({ sender: "assistant", content: replyText })
       } catch (error) {
         console.error("Error:", error)
+        playSoftAlert()
         const errorMessage: Message = {
           id: (Date.now() + 2).toString(),
           role: "assistant",
@@ -276,7 +312,7 @@ You can also try:
         </AlertDescription>
       </Alert>
 
-      <Card className="h-[600px] flex flex-col bg-surface/90 border-border backdrop-blur-md">
+      <Card className="flex h-[min(560px,calc(100dvh-14rem))] min-h-[420px] flex-col bg-surface/90 border-border backdrop-blur-md">
         <CardHeader className="border-b border-border">
           <CardTitle className="flex items-center space-x-2 text-foreground">
             <div className="p-2 bg-muted rounded-full">
@@ -328,7 +364,10 @@ You can also try:
               {!isLoading && messages.length > 1 && messages[messages.length - 1].role === "assistant" && (
                 <div className="flex flex-wrap gap-2 mt-4 ml-12 mb-2">
                   <span className="text-xs text-muted-foreground w-full mb-1">Suggested follow-ups:</span>
-                  {getSuggestedQuestions(messages[messages.length - 1].content).map((q, i) => (
+                  {(dynamicFollowUps.length > 0
+                    ? dynamicFollowUps
+                    : getSuggestedQuestions(messages[messages.length - 1].content)
+                  ).map((q, i) => (
                     <button
                       key={i}
                       type="button"

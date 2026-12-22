@@ -83,6 +83,7 @@ export default function NotFound() {
         <div className="flex justify-center">
           <GlassButton
             asChild
+            pull={false}
             size="lg"
             material="tinted"
             className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900"

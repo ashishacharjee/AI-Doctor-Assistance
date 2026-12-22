@@ -68,6 +68,14 @@ import { Navbar } from "@/components/navbar"
 import { SiteFooter } from "@/components/site-footer"
 import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { useSiteControls } from "@/components/providers"
+import {
+  cancelAppointmentInSupabase,
+  loadDoctorsFromSupabase,
+  loadHospitalsFromSupabase,
+  loadSessionAppointments,
+  upsertAppointmentInSupabase,
+} from "@/lib/supabase/database"
+import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface Doctor {
   id: string
@@ -473,6 +481,8 @@ function DoctorsPageContent() {
 
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedSpecialty, setSelectedSpecialty] = useState<string | null>(null)
+  const [directoryDoctors, setDirectoryDoctors] = useState<Doctor[]>(sampleDoctors)
+  const [directoryHospitals, setDirectoryHospitals] = useState<Hospital[]>(hospitals)
   const [filteredDoctors, setFilteredDoctors] = useState<Doctor[]>(sampleDoctors.slice(0, 6))
   const [sortBy, setSortBy] = useState<"rating" | "fee" | "experience">("rating")
   const [hindiOnly, setHindiOnly] = useState(false)
@@ -509,6 +519,52 @@ function DoctorsPageContent() {
     } finally {
       bookingsHydratedRef.current = true
     }
+
+    let active = true
+    void loadSessionAppointments().then((remote) => {
+      if (!active || !remote || Object.keys(remote).length === 0) return
+      setBookedSlots((prev) => ({ ...prev, ...remote }))
+    })
+    void loadDoctorsFromSupabase().then((rows) => {
+      if (!active || !rows || rows.length === 0) return
+      const mapped: Doctor[] = rows.map((r) => ({
+        id: r.external_id,
+        name: r.name,
+        specialty: r.specialty,
+        qualification: r.qualification,
+        experience: r.experience_label,
+        rating: Number(r.rating),
+        reviews: Number(r.reviews_count),
+        location: r.location,
+        hospital: r.hospital_name,
+        consultationFee: r.consultation_fee,
+        availability: r.availability,
+        languages: r.languages,
+        image: r.image_url || "/placeholder-user.jpg",
+        phone: r.phone,
+        googleUrl: r.google_url,
+      }))
+      setDirectoryDoctors(mapped)
+      if (!searchQuery && !selectedSpecialty) {
+        setFilteredDoctors(mapped.slice(0, 6))
+      }
+    })
+    void loadHospitalsFromSupabase().then((rows) => {
+      if (!active || !rows || rows.length === 0) return
+      setDirectoryHospitals(
+        rows.slice(0, 4).map((h) => ({
+          name: h.name,
+          city: h.city,
+          image: h.image_url || "/images/hospitals/apollo-gleneagles.png",
+          googleUrl: h.google_url,
+        })),
+      )
+    })
+    return () => {
+      active = false
+    }
+    // Hydrate directory & session appointments once on mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
@@ -558,12 +614,12 @@ function DoctorsPageContent() {
   const performSearch = React.useCallback((overrideQuery?: string) => {
     const q = (overrideQuery ?? "").trim()
     if (!q) {
-      setFilteredDoctors(sampleDoctors)
+      setFilteredDoctors(directoryDoctors)
       setSelectedSpecialty(null)
       return
     }
 
-    let results = sampleDoctors.filter(
+    let results = directoryDoctors.filter(
       (d) =>
         d.name.toLowerCase().includes(q.toLowerCase()) ||
         d.specialty.toLowerCase().includes(q.toLowerCase()) ||
@@ -580,7 +636,7 @@ function DoctorsPageContent() {
     setTimeout(() => {
       doctorsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     }, 100)
-  }, [])
+  }, [directoryDoctors])
 
   const handleSearch = (overrideQuery?: string) => {
     performSearch(overrideQuery ?? searchQuery)
@@ -597,12 +653,15 @@ function DoctorsPageContent() {
   const handleSpecialtyClick = (name: string) => {
     if (selectedSpecialty === name) {
       setSelectedSpecialty(null)
-      setFilteredDoctors(sampleDoctors.slice(0, 6))
+      setFilteredDoctors(directoryDoctors.slice(0, 6))
       return
     }
     setSelectedSpecialty(name)
-    const matches = sampleDoctors.filter((d) => d.specialty === name)
+    const matches = directoryDoctors.filter((d) => d.specialty === name)
     setFilteredDoctors(matches.length > 0 ? matches : generateMockDoctors(name))
+    setTimeout(() => {
+      doctorsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+    }, 100)
   }
 
   const visibleDoctors = applySortAndFilter(filteredDoctors)
@@ -637,6 +696,8 @@ function DoctorsPageContent() {
       delete copy[docId]
       return copy
     })
+    void cancelAppointmentInSupabase(docId)
+    playSoftAlert()
     toast.info(`Cancelled appointment with ${docName}`)
   }
 
@@ -645,11 +706,12 @@ function DoctorsPageContent() {
     if (!patientName.trim()) {
       setNameError(true)
       nameFieldRef.current?.querySelector("input")?.focus()
+      playSoftAlert()
       toast.warning("Please enter your name before confirming")
       throw new Error("Patient name is required")
     }
 
-    await new Promise((r) => setTimeout(r, 350))
+    await new Promise((r) => setTimeout(r, 220))
     const activeIso = selectedSlotIso || reelController.getValue() || bookingInitialSlot
     const formattedWhen = activeIso
       ? new Date(activeIso).toLocaleString(undefined, {
@@ -663,18 +725,30 @@ function DoctorsPageContent() {
 
     const docId = bookingDoctor.id
     const docName = bookingDoctor.name
+    const hospName = bookingDoctor.hospital
+    const wasBooked = Boolean(bookedSlots[docId])
+    const entry = {
+      when: formattedWhen,
+      iso: activeIso,
+      mode: visitMode ?? "in-person",
+      patient: patientName.trim(),
+      phone: patientPhone.trim(),
+    }
+
     setBookedSlots((prev) => ({
       ...prev,
-      [docId]: {
-        when: formattedWhen,
-        iso: activeIso,
-        mode: visitMode ?? "in-person",
-        patient: patientName.trim(),
-        phone: patientPhone.trim(),
-      },
+      [docId]: entry,
     }))
+    void upsertAppointmentInSupabase({
+      doctorExternalId: docId,
+      doctorName: docName,
+      hospitalName: hospName,
+      record: entry,
+      isReschedule: wasBooked,
+    })
 
     setBookingDoctor(null)
+    playSuccessChime()
     toast.success(`Appointment confirmed with ${docName}`, {
       description: `${formattedWhen} (${visitMode ?? "in-person"})`,
       action: {
@@ -688,7 +762,7 @@ function DoctorsPageContent() {
     <div className="min-h-screen bg-transparent text-foreground">
       <Navbar />
 
-      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-10 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-14 space-y-12">
+      <main className="mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-3.5 py-8 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-12 space-y-10">
         {/* Header & Search */}
         <header className="relative isolate overflow-hidden rounded-3xl border border-border bg-surface/85 p-6 shadow-sm backdrop-blur-md sm:p-8">
           <ArchitecturalGrid cols={13} rows={5} className="opacity-45" />
@@ -993,7 +1067,7 @@ function DoctorsPageContent() {
         <section>
           <h2 className="mb-5 font-serif text-2xl tracking-tight text-foreground sm:text-3xl">Top Hospitals</h2>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {hospitals.map((h) => (
+            {directoryHospitals.map((h) => (
               <a
                 key={h.name}
                 href={h.googleUrl}
@@ -1024,10 +1098,10 @@ function DoctorsPageContent() {
               <p className="text-sm text-muted-foreground">Direct helplines available 24/7 across India.</p>
             </div>
             <div className="flex flex-wrap gap-3">
-              <GlassButton asChild material="tinted" className="bg-rose-600 text-white" icon={<Phone />} iconPosition="start">
+              <GlassButton asChild pull={false} material="tinted" className="bg-rose-600 text-white" icon={<Phone />} iconPosition="start">
                 <a href="tel:102">102 Ambulance</a>
               </GlassButton>
-              <GlassButton asChild material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Phone />} iconPosition="start">
+              <GlassButton asChild pull={false} material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Phone />} iconPosition="start">
                 <a href="tel:108">108 Emergency</a>
               </GlassButton>
               <GlassButton onClick={openEmergency}>More Helplines</GlassButton>

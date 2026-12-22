@@ -9,7 +9,7 @@ export function SiteFooter() {
 
   return (
     <footer className="w-full border-t border-rail bg-background/80 backdrop-blur-sm">
-      <div className="relative mx-auto grid w-[calc(100%-2rem)] max-w-[1320px] grid-cols-2 gap-10 border-x border-rail px-6 pt-14 pb-10 sm:w-[calc(100%-3rem)] sm:px-10 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
+      <div className="relative mx-auto grid w-[calc(100%-1.5rem)] max-w-[1320px] grid-cols-2 gap-8 border-x border-rail px-5 pt-12 pb-8 sm:w-[calc(100%-3rem)] sm:gap-10 sm:px-10 sm:pt-14 sm:pb-10 lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
         <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
         <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />
 
@@ -48,14 +48,17 @@ export function SiteFooter() {
         </div>
 
         <div className="flex flex-col gap-2.5">
-          <p className="pb-1 text-xs font-semibold uppercase tracking-wider text-foreground">Resources</p>
-          <Link href="/presentation" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
-            Presentation Pack
+          <p className="pb-1 text-xs font-semibold uppercase tracking-wider text-foreground">Quick Access</p>
+          <Link href="/medicines?tab=camera" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+            Live Camera Scanner
+          </Link>
+          <Link href="/medicines?tab=upload" className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+            Upload Prescription Photo
           </Link>
           <button
             type="button"
             onClick={openEmergency}
-            className="text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
+            className="cursor-pointer text-left text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             Emergency Contacts (102/108)
           </button>
@@ -95,9 +98,9 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-rail">
-        <div className="mx-auto flex w-[calc(100%-2rem)] max-w-[1320px] flex-wrap items-center justify-between gap-3 border-x border-rail px-6 py-4 text-xs text-faint sm:w-[calc(100%-3rem)] sm:px-10">
+        <div className="mx-auto flex w-[calc(100%-1.5rem)] max-w-[1320px] flex-wrap items-center justify-between gap-3 border-x border-rail px-5 py-4 text-xs text-faint sm:w-[calc(100%-3rem)] sm:px-10">
           <span>AI Doctor Assistance · Built by Ashish Chandra Acharjee</span>
-          <span>React 19 · WebGL2 Liquid Glass · Next.js 15</span>
+          <span>React 19 · WebGL2 Liquid Glass · Supabase · Next.js 15</span>
         </div>
       </div>
     </footer>

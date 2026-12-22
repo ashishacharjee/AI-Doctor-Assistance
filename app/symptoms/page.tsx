@@ -50,6 +50,8 @@ import { EmergencyAlert } from "@/components/emergency-alert"
 import { CircuitBoard } from "@/components/ui/circuit-board"
 import { detectEmergency } from "@/lib/emergency-detector"
 import { useSiteControls } from "@/components/providers"
+import { saveSymptomAssessmentToSupabase } from "@/lib/supabase/database"
+import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface SymptomCategory {
   name: string
@@ -199,6 +201,7 @@ function SymptomsPageContent() {
 
     if (parts.length === 0) {
       setInputInvalid(true)
+      playSoftAlert()
       toast.warning("Please enter or select at least one symptom")
       throw new Error("Please enter or select at least one symptom")
     }
@@ -208,6 +211,7 @@ function SymptomsPageContent() {
     setAnalysisResult(null)
 
     if (emergencyCheck.level === "critical") {
+      playSoftAlert()
       toast.error("Critical symptom detected", {
         description: "Please consider calling 102 (Ambulance) or 108 immediately.",
         action: { label: "Helplines", onAction: openEmergency },
@@ -229,6 +233,17 @@ function SymptomsPageContent() {
       const result: AnalysisResult = await response.json()
       setAnalysisResult(result)
       setActiveTab("analysis")
+      playSuccessChime()
+      void saveSymptomAssessmentToSupabase({
+        symptoms: parts,
+        duration,
+        ageGroup,
+        severity: result.severity,
+        emergencyLevel: emergencyCheck.level,
+        conditions: result.conditions || [],
+        recommendations: result.recommendations || [],
+        aiMode: result.aiStatus,
+      })
       toast.success("Symptom analysis ready", {
         description: `Top match: ${result.conditions?.[0]?.name ?? "Assessment complete"}`,
       })
@@ -267,7 +282,7 @@ function SymptomsPageContent() {
     <div className="min-h-screen bg-transparent text-foreground">
       <Navbar />
 
-      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-10 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-14">
+      <main className="mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-3.5 py-8 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-12">
         {/* Header */}
         <header className="mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-2">
@@ -556,7 +571,7 @@ function SymptomsPageContent() {
                     <GlassButton size="md" onClick={() => setActiveTab("chat")} icon={<MessageCircle />} iconPosition="start">
                       Ask Dr. AI Follow-up
                     </GlassButton>
-                    <GlassButton asChild size="md" material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Stethoscope />} iconPosition="start">
+                    <GlassButton asChild pull={false} size="md" material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Stethoscope />} iconPosition="start">
                       <Link href="/doctors">Find Doctors</Link>
                     </GlassButton>
                   </div>
@@ -610,7 +625,7 @@ function SymptomsPageContent() {
                                   {med}
                                 </span>
                               ) : (
-                                <GlassButton key={i} asChild size="sm">
+                                <GlassButton key={i} asChild pull={false} size="sm">
                                   <Link href={`/medicines?q=${encodeURIComponent(med)}`}>{med}</Link>
                                 </GlassButton>
                               )

@@ -12,7 +12,7 @@ export default function HealthRiskPage() {
     <div className="min-h-screen flex flex-col">
       <Navbar />
 
-      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] flex-1 border-x border-rail pb-20 sm:w-[calc(100%-3rem)]">
+      <main className="mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] flex-1 border-x border-rail pb-16 sm:w-[calc(100%-3rem)]">
         <div className="relative">
           <i aria-hidden="true" className="rivet" style={{ left: "-0.5px", top: "-0.5px", translate: "-50% -50%" }} />
           <i aria-hidden="true" className="rivet" style={{ right: "-0.5px", top: "-0.5px", translate: "50% -50%" }} />

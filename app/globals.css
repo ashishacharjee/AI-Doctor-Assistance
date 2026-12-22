@@ -269,16 +269,16 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  html:not([data-entered]) .enter {
-    animation: rise-in 0.85s var(--ease-css) both;
+  html:not([data-entered]):not([data-intro]) .enter {
+    animation: rise-in 0.7s var(--ease-css) both;
     animation-delay: var(--d, 0s);
   }
-  html:not([data-entered]) .enter-fade {
-    animation: fade-in 1s var(--ease-css) both;
+  html:not([data-entered]):not([data-intro]) .enter-fade {
+    animation: fade-in 0.8s var(--ease-css) both;
     animation-delay: var(--d, 0s);
   }
-  html:not([data-entered]) .wipe {
-    animation: 1.4s cubic-bezier(0.22, 1, 0.36, 1) both wipe-in;
+  html:not([data-entered]):not([data-intro]) .wipe {
+    animation: 1.05s cubic-bezier(0.22, 1, 0.36, 1) both wipe-in;
     animation-delay: var(--d, 0s);
     -webkit-mask-image: linear-gradient(#000 25%, #000000e6 50%, #0000);
     mask-image: linear-gradient(#000 25%, #000000e6 50%, #0000);
@@ -287,6 +287,26 @@
     -webkit-mask-repeat: no-repeat;
     mask-repeat: no-repeat;
   }
+  html[data-intro="1"] .enter,
+  html[data-intro="1"] .enter-fade,
+  html[data-intro="1"] .wipe {
+    opacity: 0;
+  }
+}
+
+@keyframes preloader-word-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.preloader-word-in {
+  animation: preloader-word-in 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes pop-out {

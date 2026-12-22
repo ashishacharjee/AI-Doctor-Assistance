@@ -38,6 +38,8 @@ import {
   searchMedicinesFuzzy,
   type Medicine,
 } from "@/lib/medicine-database"
+import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
+import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 const CATEGORY_OPTIONS = [
   { value: "all", label: "All Categories" },
@@ -123,13 +125,15 @@ function MedicinesPageContent() {
   const runSearch = React.useCallback(async (q: string, activeCategory: string | null) => {
     if (!q.trim()) {
       if (activeCategory && activeCategory !== "all") {
-        const catResults = getMedicinesByCategory(activeCategory)
+        const sbCat = await queryMedicinesFromSupabase("", activeCategory)
+        const catResults = sbCat && sbCat.length > 0 ? sbCat : getMedicinesByCategory(activeCategory)
         setSearchResults(catResults)
         setSelectedMedicine(catResults[0] || null)
         setInputInvalid(false)
         return
       }
       setInputInvalid(true)
+      playSoftAlert()
       toast.warning("Enter a medicine name or select a category")
       throw new Error("Enter a medicine name or select a category")
     }
@@ -137,7 +141,8 @@ function MedicinesPageContent() {
     setInputInvalid(false)
     setIsSearching(true)
     try {
-      let results = await searchMedicinesAsync(q)
+      const sbMatches = await queryMedicinesFromSupabase(q, activeCategory || "all")
+      let results = sbMatches && sbMatches.length > 0 ? sbMatches : await searchMedicinesAsync(q)
       if (activeCategory && activeCategory !== "all") {
         const filtered = results.filter((m) => m.category.toLowerCase() === activeCategory.toLowerCase())
         if (filtered.length > 0) results = filtered
@@ -145,10 +150,12 @@ function MedicinesPageContent() {
       setSearchResults(results)
       setSelectedMedicine(results[0] || null)
       if (results.length > 0) {
+        playSuccessChime()
         toast.success(`Found ${results.length} match${results.length === 1 ? "" : "es"}`, {
           description: results[0].name,
         })
       } else {
+        playSoftAlert()
         toast.info("No medicine found", { description: `Try checking the spelling of "${q}"` })
       }
     } catch (err) {
@@ -166,6 +173,10 @@ function MedicinesPageContent() {
   }
 
   useEffect(() => {
+    const tabParam = searchParams.get("tab")
+    if (tabParam === "camera" || tabParam === "upload" || tabParam === "search") {
+      setActiveTab(tabParam)
+    }
     const q = searchParams.get("q")
     if (q) {
       setSearchQuery(q)
@@ -320,7 +331,7 @@ function MedicinesPageContent() {
     <div className="min-h-screen bg-transparent text-foreground">
       <Navbar />
 
-      <main className="mx-auto w-[calc(100%-2rem)] max-w-[1320px] border-x border-rail px-4 py-10 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-14">
+      <main className="mx-auto w-[calc(100%-1.5rem)] max-w-[1320px] border-x border-rail px-3.5 py-8 sm:w-[calc(100%-3rem)] sm:px-8 sm:py-12">
         {/* Header */}
         <header className="mx-auto max-w-3xl text-center">
           <div className="mb-4 inline-flex items-center gap-2">
