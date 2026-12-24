@@ -22,29 +22,30 @@ import {
   RotateCcw,
   Scan,
   Search,
+  Upload,
   X,
 } from "lucide-react"
+import type { Medicine } from "@/lib/medicine-database"
 import {
-  searchMedicineByBarcode,
-  searchMedicines,
-  searchMedicinesAsync,
-  searchMedicinesFuzzy,
-  type Medicine,
-} from "@/lib/medicine-database"
+  ALL_BARCODE_FORMATS,
+  assessFrameQuality,
+  detectBarcodesOnCanvases,
+  resolveCodeToMedicine,
+  scanLiveFrameWithWorker,
+  scanMedicineFromFile,
+  type ScoredMedicineMatch,
+  type TesseractWorkerLike,
+} from "@/lib/medicine-scanner"
 
 interface LiveCameraScannerProps {
   onMedicineFound: (medicine: Medicine) => void
   onClose: () => void
   autoStart?: boolean
-}
-
-interface DetectedBarcode {
-  rawValue?: string
-  format?: string
+  catalog?: Medicine[]
 }
 
 interface BarcodeDetectorInstance {
-  detect: (source: ImageBitmapSource) => Promise<DetectedBarcode[]>
+  detect: (source: ImageBitmapSource) => Promise<{ rawValue?: string; format?: string }[]>
 }
 
 interface BarcodeDetectorConstructor {
@@ -52,16 +53,9 @@ interface BarcodeDetectorConstructor {
   getSupportedFormats?: () => Promise<string[]>
 }
 
-const LINEAR_BARCODE_FORMATS = [
-  "ean_13",
-  "ean_8",
-  "upc_a",
-  "upc_e",
-  "code_128",
-  "code_39",
-  "itf",
-  "codabar",
-]
+const LINEAR_BARCODE_FORMATS = ALL_BARCODE_FORMATS.filter(
+  (f) => f !== "qr_code" && f !== "data_matrix",
+)
 
 function getBarcodeDetectorCtor(): BarcodeDetectorConstructor | null {
   if (typeof window === "undefined") return null
@@ -69,114 +63,7 @@ function getBarcodeDetectorCtor(): BarcodeDetectorConstructor | null {
   return typeof ctor === "function" ? ctor : null
 }
 
-/**
- * Attempt to find a medicine from raw OCR or decoded QR text.
- */
-function matchMedicineFromText(text: string): { medicine: Medicine | null; term: string } {
-  if (!text || text.length < 2) return { medicine: null, term: "" }
-
-  const cleaned = text
-    .replace(/[^a-zA-Z0-9\s\-+]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-
-  if (!cleaned) return { medicine: null, term: "" }
-
-  let results = searchMedicines(cleaned)
-  if (results.length > 0) return { medicine: results[0], term: cleaned }
-
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.replace(/[^a-zA-Z0-9\s\-+]/g, " ").replace(/\s+/g, " ").trim())
-    .filter((l) => l.length >= 3)
-
-  for (const line of lines) {
-    results = searchMedicines(line)
-    if (results.length > 0) return { medicine: results[0], term: line }
-  }
-
-  const ignoreWords = new Set([
-    "tablet", "tablets", "capsule", "capsules", "mg", "ml", "strip", "pack",
-    "each", "for", "the", "and", "with", "oral", "use", "only", "not",
-    "take", "before", "after", "food", "water", "day", "daily", "times",
-  ])
-  const words = cleaned
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && !ignoreWords.has(w.toLowerCase()))
-    .sort((a, b) => b.length - a.length)
-
-  for (const word of words) {
-    results = searchMedicines(word)
-    if (results.length > 0) return { medicine: results[0], term: word }
-  }
-
-  for (const word of words.slice(0, 5)) {
-    results = searchMedicinesFuzzy(word)
-    if (results.length > 0) return { medicine: results[0], term: word }
-  }
-
-  return { medicine: null, term: cleaned.substring(0, 40) }
-}
-
-function extractCandidatesFromCode(rawValue: string): string[] {
-  const trimmed = rawValue.trim()
-  if (!trimmed) return []
-  const candidates: string[] = [trimmed]
-
-  // Check if QR payload is a URL containing a medicine query/code
-  if (/^https?:\/\//i.test(trimmed)) {
-    try {
-      const url = new URL(trimmed)
-      for (const key of ["q", "medicine", "name", "drug", "barcode", "code"]) {
-        const param = url.searchParams.get(key)
-        if (param?.trim()) candidates.unshift(param.trim())
-      }
-    } catch {
-      // Ignore invalid URL syntax
-    }
-  }
-
-  // Check if QR payload is JSON containing medicine identifiers
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
-    try {
-      const parsed = JSON.parse(trimmed) as Record<string, unknown>
-      for (const key of ["barcode", "gtin", "code", "name", "medicine", "genericName"]) {
-        const val = parsed[key]
-        if (typeof val === "string" && val.trim()) candidates.unshift(val.trim())
-      }
-    } catch {
-      // Ignore malformed JSON
-    }
-  }
-
-  const digits = trimmed.replace(/\D/g, "")
-  if (digits.length >= 8) candidates.push(digits)
-
-  return Array.from(new Set(candidates))
-}
-
-async function resolveCodeToMedicine(rawValue: string): Promise<{ medicine: Medicine | null; matchedVia: string }> {
-  const candidates = extractCandidatesFromCode(rawValue)
-
-  for (const candidate of candidates) {
-    const byBarcode = searchMedicineByBarcode(candidate)
-    if (byBarcode) return { medicine: byBarcode, matchedVia: `barcode ${candidate}` }
-  }
-
-  for (const candidate of candidates) {
-    const textMatch = matchMedicineFromText(candidate)
-    if (textMatch.medicine) return { medicine: textMatch.medicine, matchedVia: `"${textMatch.term}"` }
-  }
-
-  for (const candidate of candidates.slice(0, 2)) {
-    const asyncMatches = await searchMedicinesAsync(candidate)
-    if (asyncMatches.length > 0) return { medicine: asyncMatches[0], matchedVia: `OpenFDA ("${candidate}")` }
-  }
-
-  return { medicine: null, matchedVia: "" }
-}
-
-export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false }: LiveCameraScannerProps) {
+export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false, catalog }: LiveCameraScannerProps) {
   const [isScanning, setIsScanning] = useState(false)
   const [scanMode, setScanMode] = useState<"text" | "barcode" | "qr">("text")
   const [error, setError] = useState<string | null>(null)
@@ -187,6 +74,8 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
   const [isPortrait, setIsPortrait] = useState<boolean>(false)
   const [mirror, setMirror] = useState<boolean>(false)
   const [foundMedicine, setFoundMedicine] = useState<Medicine | null>(null)
+  const [foundMatch, setFoundMatch] = useState<ScoredMedicineMatch | null>(null)
+  const [candidateMatches, setCandidateMatches] = useState<ScoredMedicineMatch[]>([])
   const [ocrReady, setOcrReady] = useState(false)
   const [scanCount, setScanCount] = useState(0)
 
@@ -198,12 +87,12 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
 
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const uploadFallbackRef = useRef<HTMLInputElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const workerRef = useRef<{
-    recognize: (image: string) => Promise<{ data?: { text?: string } }>
-    terminate: () => Promise<unknown>
-  } | null>(null)
+  const workerRef = useRef<TesseractWorkerLike | null>(null)
+  const sparsePsmRef = useRef<string>("11")
+  const consensusRef = useRef<{ id: string; count: number }>({ id: "", count: 0 })
   const scanningBusyRef = useRef(false)
 
   // Check native BarcodeDetector capability
@@ -243,7 +132,15 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
     const initWorker = async () => {
       try {
         const Tesseract = await import("tesseract.js")
-        const worker = await Tesseract.createWorker("eng")
+        const worker = (await Tesseract.createWorker("eng")) as unknown as TesseractWorkerLike
+        sparsePsmRef.current = Tesseract.PSM.SPARSE_TEXT || "11"
+        if (worker.setParameters) {
+          await worker.setParameters({
+            tessedit_pageseg_mode: sparsePsmRef.current,
+            preserve_interword_spaces: "1",
+            user_defined_dpi: "300",
+          })
+        }
         if (!cancelled) {
           workerRef.current = worker
           setOcrReady(true)
@@ -338,30 +235,10 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
       clearInterval(intervalRef.current)
       intervalRef.current = null
     }
+    consensusRef.current = { id: "", count: 0 }
     setIsScanning(false)
     setError(null)
   }, [])
-
-  const analyzeImage = (imageData: ImageData): { hasContent: boolean; brightness: number; variance: number } => {
-    const data = imageData.data
-    let totalBrightness = 0
-    const brightnesses: number[] = []
-    const step = 16
-    for (let i = 0; i < data.length; i += 4 * step) {
-      const r = data[i]
-      const g = data[i + 1]
-      const b = data[i + 2]
-      const brightness = (r + g + b) / 3
-      totalBrightness += brightness
-      brightnesses.push(brightness)
-    }
-    const avgBrightness = brightnesses.length > 0 ? totalBrightness / brightnesses.length : 0
-    let variance = 0
-    for (const b of brightnesses) variance += Math.pow(b - avgBrightness, 2)
-    variance = brightnesses.length > 0 ? variance / brightnesses.length : 0
-    const hasContent = variance > 100 && avgBrightness > 10 && avgBrightness < 245
-    return { hasContent, brightness: avgBrightness, variance }
-  }
 
   const modeHasDetectorSupport =
     barcodeSupported === true &&
@@ -369,7 +246,7 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
       ? supportedFormats.length === 0 || supportedFormats.includes("qr_code")
       : supportedFormats.length === 0 || LINEAR_BARCODE_FORMATS.some((fmt) => supportedFormats.includes(fmt)))
 
-  /** Capture a frame and run real OCR or real BarcodeDetector decoding */
+  /** Capture a frame, check optical quality, and run multi-pass OCR or BarcodeDetector decoding */
   const captureAndScan = useCallback(async () => {
     if (scanningBusyRef.current || !videoRef.current || !canvasRef.current) return
     scanningBusyRef.current = true
@@ -389,7 +266,6 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
       canvas.width = video.videoWidth
       canvas.height = video.videoHeight
 
-      // Draw unfiltered frame first for BarcodeDetector and frame-brightness verification
       ctx.save()
       if (mirror) {
         ctx.translate(canvas.width, 0)
@@ -399,58 +275,77 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
       ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
       ctx.restore()
 
-      const rawImageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
-      const analysis = analyzeImage(rawImageData)
-      if (!analysis.hasContent) {
+      const quality = assessFrameQuality(canvas)
+      if (!quality.ok) {
         setLastScanKind("warn")
-        setLastScanResult("Frame too dark or blank. Adjust lighting and camera angle.")
+        setLastScanResult(quality.reason || "Adjust lighting and focus on the medicine label.")
         return
       }
 
       setScanCount((c) => c + 1)
 
       if (scanMode === "text") {
+        // Opportunistic native barcode check even in text mode when a barcode is visible in frame
+        const quickCode = await detectBarcodesOnCanvases([canvas])
+        if (quickCode) {
+          const resolved = await resolveCodeToMedicine(quickCode.rawValue, catalog)
+          if (resolved.medicine) {
+            setLastScanKind("success")
+            setLastScanResult(`Decoded ${quickCode.format}: ${quickCode.rawValue} → ${resolved.medicine.name}`)
+            setFoundMedicine(resolved.medicine)
+            setFoundMatch(resolved.candidates[0] || null)
+            setCandidateMatches(resolved.candidates)
+            stopCamera()
+            return
+          }
+        }
+
         if (!workerRef.current) {
           setLastScanKind("info")
           setLastScanResult("OCR engine is still loading — please wait a moment.")
           return
         }
 
-        // Enhance contrast for text OCR
-        ctx.save()
-        if (mirror) {
-          ctx.translate(canvas.width, 0)
-          ctx.scale(-1, 1)
-        }
-        ctx.filter = "grayscale(100%) contrast(150%) brightness(120%)"
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-        ctx.filter = "none"
-        ctx.restore()
-
         setLastScanKind("info")
-        setLastScanResult("Reading label text...")
-        const dataUrl = canvas.toDataURL("image/png")
-        const { data } = await workerRef.current.recognize(dataUrl)
-        const ocrText = data?.text?.trim() || ""
+        setLastScanResult("Analyzing centered label & anti-glare contrast...")
+        const matchResult = await scanLiveFrameWithWorker(workerRef.current, canvas, {
+          sparsePsm: sparsePsmRef.current,
+          catalog,
+        })
 
-        if (ocrText.length < 2) {
-          setLastScanKind("warn")
-          setLastScanResult("No text detected. Move closer to the medicine label.")
+        if (matchResult.best) {
+          const best = matchResult.best
+          const prev = consensusRef.current
+          const nextCount = prev.id === best.medicine.id ? prev.count + 1 : 1
+          consensusRef.current = { id: best.medicine.id, count: nextCount }
+
+          // Require either >= 88% single-frame confidence or 2 consistent detections in Auto-Scan
+          const confirmed = !autoCapture || best.confidence >= 88 || nextCount >= 2
+          if (confirmed) {
+            setLastScanKind("success")
+            setLastScanResult(
+              `Matched ${best.medicine.name} (${best.confidence}% via ${best.matchedTerms.join(", ")})`,
+            )
+            setFoundMedicine(best.medicine)
+            setFoundMatch(best)
+            setCandidateMatches(matchResult.candidates)
+            stopCamera()
+          } else {
+            setLastScanKind("info")
+            setLastScanResult(
+              `Spotted ${best.medicine.name} (${best.confidence}%) — hold steady to confirm...`,
+            )
+          }
           return
         }
 
-        const { medicine, term } = matchMedicineFromText(ocrText)
-        if (medicine) {
-          setLastScanKind("success")
-          setLastScanResult(`Found: ${medicine.name} (matched "${term}")`)
-          setFoundMedicine(medicine)
-          stopCamera()
-        } else {
-          setLastScanKind("warn")
-          setLastScanResult(
-            `Detected text: "${ocrText.substring(0, 60)}" — No match in database. Try another angle or search manually below.`,
-          )
-        }
+        consensusRef.current = { id: "", count: 0 }
+        setLastScanKind("warn")
+        setLastScanResult(
+          matchResult.ocrText.length >= 3
+            ? `Read "${matchResult.ocrText.slice(0, 60)}" — move closer so the brand or composition line is sharp.`
+            : "No crisp medicine text detected yet. Center the brand name inside the frame.",
+        )
         return
       }
 
@@ -466,14 +361,11 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
 
       const desiredFormats =
         scanMode === "qr"
-          ? ["qr_code"]
+          ? ["qr_code", "data_matrix"]
           : LINEAR_BARCODE_FORMATS.filter((f) => supportedFormats.length === 0 || supportedFormats.includes(f))
 
-      const detector = new Ctor(desiredFormats.length > 0 ? { formats: desiredFormats } : undefined)
-      const detections = await detector.detect(canvas)
-      const firstHit = detections.find((d) => typeof d.rawValue === "string" && d.rawValue.trim().length > 0)
-
-      if (!firstHit || !firstHit.rawValue) {
+      const firstHit = await detectBarcodesOnCanvases([canvas], desiredFormats)
+      if (!firstHit) {
         setLastScanKind("warn")
         setLastScanResult(
           `No ${scanMode === "qr" ? "QR code" : "barcode"} detected in frame. Center the code steadily or enter it manually below.`,
@@ -481,14 +373,16 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
         return
       }
 
-      const decoded = firstHit.rawValue.trim()
+      const decoded = firstHit.rawValue
       setManualCode(decoded)
-      const { medicine, matchedVia } = await resolveCodeToMedicine(decoded)
+      const resolved = await resolveCodeToMedicine(decoded, catalog)
 
-      if (medicine) {
+      if (resolved.medicine) {
         setLastScanKind("success")
-        setLastScanResult(`Decoded ${firstHit.format || scanMode}: ${decoded} → ${medicine.name} (${matchedVia})`)
-        setFoundMedicine(medicine)
+        setLastScanResult(`Decoded ${firstHit.format || scanMode}: ${decoded} → ${resolved.medicine.name} (${resolved.matchedVia})`)
+        setFoundMedicine(resolved.medicine)
+        setFoundMatch(resolved.candidates[0] || null)
+        setCandidateMatches(resolved.candidates)
         stopCamera()
       } else {
         setLastScanKind("warn")
@@ -503,7 +397,46 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
       scanningBusyRef.current = false
       setIsProcessing(false)
     }
-  }, [mirror, modeHasDetectorSupport, scanMode, stopCamera, supportedFormats])
+  }, [autoCapture, catalog, mirror, modeHasDetectorSupport, scanMode, stopCamera, supportedFormats])
+
+  const handleUploadPhotoFallback = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+
+    setIsProcessing(true)
+    setError(null)
+    setLastScanKind("info")
+    setLastScanResult("Scanning uploaded label with multi-pass OCR & barcode checks...")
+
+    try {
+      const result = await scanMedicineFromFile(file, {
+        catalog,
+        onProgress: (_, msg) => setLastScanResult(msg),
+      })
+      if (result.best) {
+        setLastScanKind("success")
+        setLastScanResult(
+          `Matched ${result.best.medicine.name} (${result.best.confidence}% via ${result.matchedVia || result.passUsed})`,
+        )
+        setFoundMedicine(result.best.medicine)
+        setFoundMatch(result.best)
+        setCandidateMatches(result.candidates)
+        stopCamera()
+      } else {
+        setLastScanKind("warn")
+        setLastScanResult(
+          result.ocrText
+            ? `Read "${result.ocrText.slice(0, 70)}" — couldn't match confidently. Try another angle or Manual Lookup.`
+            : "Could not read text or barcode from the photo. Try a sharper image.",
+        )
+      }
+    } catch {
+      setError("Could not process photo. Please try a clearer image.")
+    } finally {
+      setIsProcessing(false)
+    }
+  }
 
   // Auto-capture loop
   useEffect(() => {
@@ -547,13 +480,15 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
     setError(null)
 
     try {
-      const { medicine, matchedVia } = await resolveCodeToMedicine(trimmed)
-      if (medicine) {
+      const resolved = await resolveCodeToMedicine(trimmed, catalog)
+      if (resolved.medicine) {
         setLastScanKind("success")
-        setLastScanResult(`Found: ${medicine.name} via ${matchedVia}`)
-        setFoundMedicine(medicine)
+        setLastScanResult(`Found: ${resolved.medicine.name} via ${resolved.matchedVia}`)
+        setFoundMedicine(resolved.medicine)
+        setFoundMatch(resolved.candidates[0] || null)
+        setCandidateMatches(resolved.candidates)
         stopCamera()
-        toast.success(`Matched ${medicine.name}`)
+        toast.success(`Matched ${resolved.medicine.name}`)
       } else {
         setLastScanKind("warn")
         setLastScanResult(`No medicine matched "${trimmed}". Try a brand/generic name or 13-digit barcode (e.g. 8901030001234).`)
@@ -686,6 +621,24 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
                   >
                     Auto-Scan
                   </GlassButton>
+                  <GlassButton
+                    size="md"
+                    material="clear"
+                    className="border border-white/25 text-white hover:bg-white/10"
+                    onClick={() => uploadFallbackRef.current?.click()}
+                    disabled={isProcessing}
+                    icon={isProcessing ? <Loader2 className="animate-spin" /> : <Upload />}
+                    iconPosition="start"
+                  >
+                    Upload Photo
+                  </GlassButton>
+                  <input
+                    ref={uploadFallbackRef}
+                    type="file"
+                    accept="image/*"
+                    onChange={handleUploadPhotoFallback}
+                    className="hidden"
+                  />
                 </div>
                 {!ocrReady && scanMode === "text" && (
                   <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-amber-300">
@@ -772,24 +725,58 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
                   <div className="text-center">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-1 text-xs font-semibold text-white">
                       <CheckCircle2 className="size-3.5" />
-                      Medicine Matched
+                      Medicine Matched{foundMatch ? ` • ${foundMatch.confidence}%` : ""}
                     </span>
                     <h3 className="mt-3 font-serif text-2xl tracking-tight">{foundMedicine.name}</h3>
                     <p className="mt-0.5 text-sm opacity-75">
                       {foundMedicine.genericName} • {foundMedicine.strength}
                     </p>
+                    {foundMatch && foundMatch.matchedTerms.length > 0 && (
+                      <p className="mt-1 text-xs opacity-65">
+                        Verified signals: {foundMatch.matchedTerms.join(" • ")}
+                      </p>
+                    )}
                   </div>
 
                   <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-current/5 p-3.5 text-sm">
                     <div>
-                      <p className="text-[11px] uppercase tracking-wider opacity-60">Brand</p>
-                      <p className="font-semibold">{foundMedicine.brand}</p>
+                      <p className="text-[11px] uppercase tracking-wider opacity-60">Brand &amp; Form</p>
+                      <p className="font-semibold">
+                        {foundMedicine.brand} · {foundMedicine.form}
+                      </p>
                     </div>
                     <div>
                       <p className="text-[11px] uppercase tracking-wider opacity-60">Category</p>
                       <p className="font-semibold">{foundMedicine.category}</p>
                     </div>
                   </div>
+
+                  {candidateMatches.length > 1 && (
+                    <div className="mt-3 space-y-1.5 text-left">
+                      <p className="text-[11px] font-medium uppercase tracking-wider opacity-65">
+                        Close Candidates
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {candidateMatches.slice(0, 4).map((cand) => (
+                          <button
+                            key={cand.medicine.id}
+                            type="button"
+                            onClick={() => {
+                              setFoundMedicine(cand.medicine)
+                              setFoundMatch(cand)
+                            }}
+                            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              foundMedicine.id === cand.medicine.id
+                                ? "border-emerald-500 bg-emerald-500/20"
+                                : "border-border bg-surface/60 hover:bg-muted"
+                            }`}
+                          >
+                            {cand.medicine.name} ({cand.medicine.strength}) • {cand.confidence}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="mt-5 flex flex-wrap gap-2">
                     <GlassButton
@@ -808,6 +795,8 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false 
                       className="flex-1"
                       onClick={() => {
                         setFoundMedicine(null)
+                        setFoundMatch(null)
+                        setCandidateMatches([])
                         setScanCount(0)
                         setLastScanResult(null)
                         void startCamera()

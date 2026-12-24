@@ -32,12 +32,10 @@ import { PharmacyLinks } from "@/components/pharmacy-links"
 import {
   getMedicineSuggestions,
   getMedicinesByCategory,
-  searchMedicineByBarcode,
-  searchMedicines,
   searchMedicinesAsync,
-  searchMedicinesFuzzy,
   type Medicine,
 } from "@/lib/medicine-database"
+import { scanMedicineFromFile } from "@/lib/medicine-scanner"
 import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
 import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
@@ -67,45 +65,6 @@ export default function MedicinesPage() {
   )
 }
 
-function findMedicineFromOCR(rawText: string): { medicine: Medicine | null; matchedTerm: string } {
-  if (!rawText) return { medicine: null, matchedTerm: "" }
-  const cleaned = rawText
-    .replace(/[^a-zA-Z0-9\s\-\.]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim()
-  if (!cleaned) return { medicine: null, matchedTerm: "" }
-
-  const ignoreWords = new Set([
-    "tablet", "tablets", "capsule", "capsules", "mg", "ml", "strip", "pack",
-    "each", "for", "the", "and", "with", "oral", "use", "only", "not",
-    "take", "before", "after", "food", "water", "day", "daily", "times",
-    "composition", "storage", "store", "mfg", "batch", "expiry", "date",
-  ])
-
-  const lines = cleaned.split(/\n|\r/).filter(Boolean)
-  for (const line of lines) {
-    const results = searchMedicines(line.trim())
-    if (results.length > 0) return { medicine: results[0], matchedTerm: line.trim() }
-  }
-
-  const words = cleaned
-    .split(/\s+/)
-    .filter((w) => w.length >= 3 && !ignoreWords.has(w.toLowerCase()))
-    .sort((a, b) => b.length - a.length)
-
-  for (const word of words) {
-    const results = searchMedicines(word)
-    if (results.length > 0) return { medicine: results[0], matchedTerm: word }
-  }
-
-  for (const word of words.slice(0, 8)) {
-    const results = searchMedicinesFuzzy(word)
-    if (results.length > 0) return { medicine: results[0], matchedTerm: word }
-  }
-
-  return { medicine: null, matchedTerm: cleaned.substring(0, 50) }
-}
-
 function MedicinesPageContent() {
   const searchParams = useSearchParams()
   const [searchQuery, setSearchQuery] = useState("")
@@ -120,7 +79,15 @@ function MedicinesPageContent() {
   const [uploadMessage, setUploadMessage] = useState<string | null>(null)
   const [uploadStatus, setUploadStatus] = useState<"idle" | "processing" | "success" | "error">("idle")
   const [uploadProgress, setUploadProgress] = useState(0)
+  const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null)
+  const [uploadOcrText, setUploadOcrText] = useState<string>("")
   const suggestionsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    return () => {
+      if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl)
+    }
+  }, [uploadPreviewUrl])
 
   const runSearch = React.useCallback(async (q: string, activeCategory: string | null) => {
     if (!q.trim()) {
@@ -221,107 +188,61 @@ function MedicinesPageContent() {
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
+    event.target.value = ""
     if (!file) return
 
+    if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl)
+    setUploadPreviewUrl(URL.createObjectURL(file))
+    setUploadOcrText("")
     setIsSearching(true)
     setUploadStatus("processing")
-    setUploadProgress(15)
-    setUploadMessage("Initializing Tesseract OCR engine...")
+    setUploadProgress(8)
+    setUploadMessage("Decoding image & checking barcodes...")
 
     try {
-      const Tesseract = await import("tesseract.js")
-      const worker = await Tesseract.createWorker("eng")
-      setUploadProgress(45)
-      setUploadMessage("Reading text from medicine label...")
+      const result = await scanMedicineFromFile(file, {
+        onProgress: (pct, msg) => {
+          setUploadProgress(pct)
+          setUploadMessage(msg)
+        },
+      })
 
-      const imageUrl = URL.createObjectURL(file)
-      const {
-        data: { text },
-      } = await worker.recognize(imageUrl)
-      await worker.terminate()
-      URL.revokeObjectURL(imageUrl)
-      setUploadProgress(75)
+      setUploadOcrText(result.ocrText || "")
+      setUploadProgress(100)
 
-      const ocrText = text?.trim() || ""
-
-      if (ocrText.length >= 2) {
-        setUploadMessage("Matching against medicine database...")
-        const { medicine, matchedTerm } = findMedicineFromOCR(ocrText)
-        if (medicine) {
-          setSearchQuery(medicine.name)
-          setSearchResults([medicine])
-          setSelectedMedicine(medicine)
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadProgress(100)
-          setUploadMessage(`Found: ${medicine.name} (matched "${matchedTerm}")`)
-          toast.success(`Recognized ${medicine.name}`)
-          return
-        }
-
-        const words = ocrText
-          .split(/\s+/)
-          .filter((w: string) => w.length >= 4)
-          .sort((a: string, b: string) => b.length - a.length)
-        for (const word of words.slice(0, 3)) {
-          const asyncResults = await searchMedicinesAsync(word)
-          if (asyncResults.length > 0) {
-            setSearchQuery(word)
-            setSearchResults(asyncResults)
-            setSelectedMedicine(asyncResults[0])
-            setActiveTab("search")
-            setUploadStatus("success")
-            setUploadProgress(100)
-            setUploadMessage(`Found via OpenFDA: ${asyncResults[0].name}`)
-            toast.success(`Found ${asyncResults[0].name}`)
-            return
-          }
-        }
-      }
-
-      const namePart = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
-      if (namePart.length > 2) {
-        const results = await searchMedicinesAsync(namePart)
-        if (results.length > 0) {
-          setSearchQuery(namePart)
-          setSearchResults(results)
-          setSelectedMedicine(results[0])
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadProgress(100)
-          setUploadMessage(`Matched from filename: ${results[0].name}`)
-          return
-        }
-      }
-
-      const digitsInName = namePart.replace(/\D/g, "")
-      if (digitsInName.length >= 8) {
-        const m = searchMedicineByBarcode(digitsInName)
-        if (m) {
-          setSearchQuery(m.name)
-          setSearchResults([m])
-          setSelectedMedicine(m)
-          setActiveTab("search")
-          setUploadStatus("success")
-          setUploadProgress(100)
-          setUploadMessage(`Matched barcode: ${m.name}`)
-          return
-        }
+      if (result.best) {
+        const best = result.best
+        const rankedMedicines = result.candidates.map((c) => c.medicine)
+        setSearchQuery(best.medicine.name)
+        setSearchResults(rankedMedicines)
+        setSelectedMedicine(best.medicine)
+        setActiveTab("search")
+        setUploadStatus("success")
+        setUploadMessage(
+          `Recognized ${best.medicine.name} (${best.medicine.strength}) • ${best.confidence}% match via ${result.matchedVia || best.medicine.genericName}`,
+        )
+        playSuccessChime()
+        toast.success(`Recognized ${best.medicine.name}`, {
+          description: `${best.confidence}% confidence (${best.medicine.brand})`,
+        })
+        return
       }
 
       setUploadStatus("error")
-      setUploadProgress(100)
-      const detectedPreview = ocrText ? `Detected text: "${ocrText.substring(0, 80)}..." ` : ""
+      const detectedPreview = result.ocrText
+        ? `Extracted text: "${result.ocrText.substring(0, 90)}" — `
+        : ""
       setUploadMessage(
-        `${detectedPreview}Could not match a medicine from this image. Type the medicine name in Search.`,
+        `${detectedPreview}Could not match a medicine confidently from this image. Retry with a clearer view of the brand or search below.`,
       )
-      toast.error("No medicine match from image")
-      setActiveTab("search")
+      playSoftAlert()
+      toast.error("No confident medicine match from image")
     } catch (error) {
       console.error(error)
       setUploadStatus("error")
       setUploadProgress(100)
       setUploadMessage("Error processing image. Please try another photo or search manually.")
+      playSoftAlert()
     } finally {
       setIsSearching(false)
     }
@@ -387,18 +308,30 @@ function MedicinesPageContent() {
 
               {uploadMessage && (
                 <div
-                  className={`mb-5 flex items-start gap-2.5 rounded-2xl border p-3.5 text-sm ${
+                  className={`mb-5 space-y-2 rounded-2xl border p-3.5 text-sm ${
                     uploadStatus === "success"
                       ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                       : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
                   }`}
                 >
-                  {uploadStatus === "success" ? (
-                    <CheckCircle className="mt-0.5 size-4 shrink-0" />
-                  ) : (
-                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                  <div className="flex items-start gap-2.5">
+                    {uploadStatus === "success" ? (
+                      <CheckCircle className="mt-0.5 size-4 shrink-0" />
+                    ) : (
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    )}
+                    <span>{uploadMessage}</span>
+                  </div>
+                  {uploadOcrText && (
+                    <details className="pl-6 text-xs opacity-85">
+                      <summary className="cursor-pointer font-medium hover:underline">
+                        View extracted label text
+                      </summary>
+                      <pre className="mt-1.5 max-h-24 overflow-auto whitespace-pre-wrap rounded-xl bg-black/5 p-2 font-mono text-[11px] dark:bg-white/5">
+                        {uploadOcrText}
+                      </pre>
+                    </details>
                   )}
-                  <span>{uploadMessage}</span>
                 </div>
               )}
 
@@ -692,9 +625,20 @@ function MedicinesPageContent() {
               <div>
                 <h2 className="font-serif text-2xl text-foreground">Upload Medicine Photo</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Upload a crisp photo of medicine packaging — our OCR engine reads the text and pulls full details.
+                  Upload a photo of a blister strip, bottle label, or barcode — multi-pass anti-glare OCR &amp; barcode decoding extract the exact medicine and strength.
                 </p>
               </div>
+
+              {uploadPreviewUrl && (
+                <div className="overflow-hidden rounded-2xl border border-border bg-black">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={uploadPreviewUrl}
+                    alt="Uploaded medicine packaging preview"
+                    className="max-h-56 w-full object-contain"
+                  />
+                </div>
+              )}
 
               {uploadStatus === "processing" && (
                 <div className="space-y-2 rounded-2xl border border-border bg-muted/40 p-4">
@@ -708,6 +652,20 @@ function MedicinesPageContent() {
                     <Loader2 className="size-3.5 animate-spin" />
                     {uploadMessage}
                   </p>
+                </div>
+              )}
+
+              {uploadStatus === "error" && uploadMessage && (
+                <div className="space-y-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+                    <span>{uploadMessage}</span>
+                  </div>
+                  {uploadOcrText && (
+                    <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded-xl bg-black/5 p-2 font-mono text-[11px] dark:bg-white/5">
+                      {uploadOcrText}
+                    </pre>
+                  )}
                 </div>
               )}
 

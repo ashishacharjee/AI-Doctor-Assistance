@@ -41,8 +41,8 @@ Keep `components/liquid-glass/` verbatim from the registry so single-context Web
 
 ## 4. Regional Intro Preloader (`components/ui/words-preloader.tsx`)
 
-- Display culturally inclusive regional greetings (`Hello`, `नमस्ते`, `নমস্কার`, `வணக்கம்`, `నమస్కారం`, `ನಮಸ್ಕಾರ`, `നമസ്കാരം`, `سلام`, `Bonjour`) ending on `Welcome to AI Doctor Assistance` inside a dark frosted glass card with progress bar and an interactive `Skip` button (`Escape` / click).
-- Keep pacing crisp (~`240ms` lead, `145ms` intermediate words, `620ms` finale, `360ms` slide-up exit; ~2.4s total) and track `sessionStorage` (`ai-doc-intro-v1`) so it runs once per session with an optional `Replay Intro` trigger.
+- Match the surrounding site aesthetic seamlessly: render a theme-native translucent surface (`bg-background/98 text-foreground` — avoiding full-viewport `backdrop-blur` over WebGL), matching `border-x border-rail` architectural page rails, `ArchitecturalGrid`, corner `.rivet` markers, `BrandLogo`, editorial `font-serif` display typography, hairline `scaleX` progress rail, and an understated frosted `Skip` button (`Escape` / click).
+- Display culturally inclusive regional greetings (`Hello`, `नमस्ते`, `নমস্কার`, `வணக்கம்`, `నమస్కారం`, `ನಮಸ್ಕಾರ`, `നമസ്കാരം`, `سلام`, `Bonjour`) ending on `Welcome to AI Doctor Assistance` at `~1.88s` total duration (`exitAt = 1620ms` + `260ms` dissolve) tracked in `sessionStorage` (`ai-doc-intro-v1`).
 
 ## 5. Theme-Aware Vanta.Cells Backdrop (`components/ui/vanta-cells-bg.tsx`)
 

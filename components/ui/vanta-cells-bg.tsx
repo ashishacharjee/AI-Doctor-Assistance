@@ -101,12 +101,19 @@ export function VantaCellsBg() {
       }
     }
 
+    const onPageHide = () => {
+      disposeVantaEffect(effectRef.current)
+      effectRef.current = null
+    }
+    window.addEventListener("pagehide", onPageHide)
+
     const timer = window.setTimeout(() => {
       void init()
     }, 180)
 
     return () => {
       active = false
+      window.removeEventListener("pagehide", onPageHide)
       window.clearTimeout(timer)
       disposeVantaEffect(effectRef.current)
       effectRef.current = null
