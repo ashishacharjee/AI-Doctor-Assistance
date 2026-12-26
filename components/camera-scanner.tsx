@@ -1,12 +1,27 @@
 "use client"
 
 import type React from "react"
-import { useState, useRef, useEffect } from "react"
+import { useState, useRef, useEffect, useCallback } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { Camera, Upload, X, RotateCcw, CheckCircle2, AlertTriangle, Loader2 } from "lucide-react"
-import { scanMedicineFromFile, type ScoredMedicineMatch } from "@/lib/medicine-scanner"
+import {
+  Camera,
+  Upload,
+  X,
+  RotateCcw,
+  RotateCw,
+  CheckCircle2,
+  AlertTriangle,
+  Loader2,
+  Video,
+} from "lucide-react"
+import {
+  loadFileToCanvas,
+  rotateCanvas,
+  scanMedicineFromCanvas,
+  type ScoredMedicineMatch,
+} from "@/lib/medicine-scanner"
 import type { Medicine } from "@/lib/medicine-database"
 
 interface CameraScannerProps {
@@ -18,6 +33,7 @@ interface CameraScannerProps {
 
 export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: CameraScannerProps) {
   const [isProcessing, setIsProcessing] = useState(false)
+  const [isLiveStream, setIsLiveStream] = useState(false)
   const [progress, setProgress] = useState(0)
   const [statusMessage, setStatusMessage] = useState("Ready to scan medicine packaging")
   const [capturedImage, setCapturedImage] = useState<string | null>(null)
@@ -25,22 +41,28 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
   const [candidates, setCandidates] = useState<ScoredMedicineMatch[]>([])
   const [ocrText, setOcrText] = useState("")
   const [error, setError] = useState<string | null>(null)
+
   const cameraInputRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const streamRef = useRef<MediaStream | null>(null)
+  const workingCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const fileNameHintRef = useRef<string | undefined>(undefined)
+
+  const stopLiveStream = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop())
+      streamRef.current = null
+    }
+    setIsLiveStream(false)
+  }, [])
 
   useEffect(() => {
     return () => {
+      stopLiveStream()
       if (capturedImage) URL.revokeObjectURL(capturedImage)
     }
-  }, [capturedImage])
-
-  const handleCameraCapture = () => {
-    cameraInputRef.current?.click()
-  }
-
-  const handleUploadImage = () => {
-    fileInputRef.current?.click()
-  }
+  }, [capturedImage, stopLiveStream])
 
   const selectCandidate = (match: ScoredMedicineMatch) => {
     setBestMatch(match)
@@ -49,67 +71,128 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
     onClose()
   }
 
-  const processImage = async (file: File) => {
+  const runScanOnCanvas = useCallback(
+    async (canvas: HTMLCanvasElement, hintName?: string) => {
+      workingCanvasRef.current = canvas
+      const previewUrl = canvas.toDataURL("image/jpeg", 0.9)
+      setCapturedImage(previewUrl)
+      setIsProcessing(true)
+      setError(null)
+      setBestMatch(null)
+      setCandidates([])
+      setOcrText("")
+      setProgress(10)
+
+      try {
+        const result = await scanMedicineFromCanvas(canvas, {
+          catalog,
+          fileNameHint: hintName,
+          onProgress: (pct, msg) => {
+            setProgress(pct)
+            setStatusMessage(msg)
+          },
+        })
+
+        setOcrText(result.ocrText)
+        setCandidates(result.candidates)
+
+        if (result.best) {
+          setBestMatch(result.best)
+          if (result.best.confidence >= 84 || result.candidates.length === 1) {
+            onMedicineFound?.(result.best.medicine)
+            onResult(result.best.medicine.name)
+            onClose()
+          }
+        } else {
+          setError(
+            result.ocrText
+              ? "Label text didn't match confidently. Try Rotate 90° if sideways, or take a closer photo of the brand name."
+              : "No readable text or barcode found. Move closer, tilt to remove foil glare, and retry.",
+          )
+        }
+      } catch (err) {
+        console.error("CameraScanner error:", err)
+        setError("Failed to scan packaging image. Please try another angle.")
+      } finally {
+        setIsProcessing(false)
+      }
+    },
+    [catalog, onClose, onMedicineFound, onResult],
+  )
+
+  const handleCameraCapture = () => cameraInputRef.current?.click()
+  const handleUploadImage = () => fileInputRef.current?.click()
+
+  const startLiveStream = async () => {
+    try {
+      setError(null)
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setError("Live camera stream is unavailable here. Use Open Camera or Upload Image.")
+        return
+      }
+      setIsLiveStream(true)
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      })
+      streamRef.current = stream
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream
+        videoRef.current.setAttribute("playsinline", "true")
+        videoRef.current.muted = true
+        await videoRef.current.play().catch(() => {})
+      }
+    } catch {
+      stopLiveStream()
+      setError("Could not access camera stream. Use Take Photo or Upload Image instead.")
+    }
+  }
+
+  const captureFromLiveStream = () => {
+    const video = videoRef.current
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return
+    const c = document.createElement("canvas")
+    c.width = video.videoWidth
+    c.height = video.videoHeight
+    const ctx = c.getContext("2d")
+    ctx?.drawImage(video, 0, 0, c.width, c.height)
+    stopLiveStream()
+    fileNameHintRef.current = undefined
+    void runScanOnCanvas(c)
+  }
+
+  const rotateAndRescan = () => {
+    if (!workingCanvasRef.current || isProcessing) return
+    const rotated = rotateCanvas(workingCanvasRef.current, 90)
+    void runScanOnCanvas(rotated, fileNameHintRef.current)
+  }
+
+  const processFile = async (file: File) => {
     if (!file || !file.type.startsWith("image/")) {
       setError("Please select a valid image file.")
       return
     }
-
-    if (capturedImage) URL.revokeObjectURL(capturedImage)
-    const imageUrl = URL.createObjectURL(file)
-    setCapturedImage(imageUrl)
+    fileNameHintRef.current = file.name
     setIsProcessing(true)
     setError(null)
-    setBestMatch(null)
-    setCandidates([])
-    setOcrText("")
-    setProgress(5)
-
     try {
-      const result = await scanMedicineFromFile(file, {
-        catalog,
-        onProgress: (pct, msg) => {
-          setProgress(pct)
-          setStatusMessage(msg)
-        },
-      })
-
-      setOcrText(result.ocrText)
-      setCandidates(result.candidates)
-
-      if (result.best) {
-        setBestMatch(result.best)
-        // Auto-confirm immediately on high-confidence matches; let moderate matches be verified or tapped
-        if (result.best.confidence >= 82 || result.candidates.length === 1) {
-          onMedicineFound?.(result.best.medicine)
-          onResult(result.best.medicine.name)
-          onClose()
-        }
-      } else {
-        setError(
-          result.ocrText
-            ? "Could not confidently match text on this label to a known medicine. Ensure the brand or generic composition name is sharp and retry."
-            : "No readable text or barcode found in image. Move closer, reduce glare, and focus on the medicine name.",
-        )
-      }
-    } catch (err) {
-      console.error("Real OCR processing error:", err)
-      setError("Failed to process image. Please try another photo.")
-    } finally {
+      const canvas = await loadFileToCanvas(file)
+      await runScanOnCanvas(canvas, file.name)
+    } catch {
       setIsProcessing(false)
+      setError("Could not decode that image file. Try JPG or PNG.")
     }
   }
 
   const handleImageChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ""
-    if (file) {
-      void processImage(file)
-    }
+    if (file) void processFile(file)
   }
 
   const retryCapture = () => {
-    if (capturedImage) URL.revokeObjectURL(capturedImage)
+    stopLiveStream()
+    workingCanvasRef.current = null
     setCapturedImage(null)
     setError(null)
     setBestMatch(null)
@@ -131,16 +214,38 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
         </Button>
       </CardHeader>
       <CardContent className="space-y-4 pt-5">
-        {!capturedImage && !isProcessing && (
+        {isLiveStream && (
+          <div className="space-y-3">
+            <div className="overflow-hidden rounded-xl border border-border bg-black">
+              <video ref={videoRef} className="w-full max-h-60 object-contain" playsInline muted autoPlay />
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={captureFromLiveStream} className="flex-1">
+                <Camera className="h-4 w-4 mr-2" />
+                Capture &amp; Scan
+              </Button>
+              <Button onClick={stopLiveStream} variant="outline">
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {!isLiveStream && !capturedImage && !isProcessing && (
           <>
-            <div className="text-center space-y-3">
+            <div className="text-center space-y-2.5">
               <p className="text-sm text-muted-foreground">
-                Capture or upload a sharp photo of a blister strip, bottle label, or barcode
+                Use live camera, capture a photo, or upload a strip/bottle image
               </p>
 
-              <Button onClick={handleCameraCapture} className="w-full">
+              <Button onClick={() => void startLiveStream()} className="w-full">
+                <Video className="h-4 w-4 mr-2" />
+                Live Camera View
+              </Button>
+
+              <Button onClick={handleCameraCapture} variant="secondary" className="w-full">
                 <Camera className="h-4 w-4 mr-2" />
-                Open Camera
+                Take Photo (Camera App)
               </Button>
 
               <Button onClick={handleUploadImage} variant="outline" className="w-full">
@@ -164,9 +269,9 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
                 Accuracy Tips
               </h4>
               <ul className="text-xs text-muted-foreground space-y-1">
-                <li>• Focus on the brand &amp; salt composition line (e.g. Dolo-650 / 650mg)</li>
+                <li>• Focus cleanly on brand &amp; salt lines (e.g. Dolo-650 / 650mg) or barcode</li>
                 <li>• Tilt foil strips slightly to eliminate overhead flash glare</li>
-                <li>• Vertical strips &amp; inverted foil text are corrected automatically</li>
+                <li>• Vertical &amp; inverted foil text are decoded automatically</li>
               </ul>
             </div>
           </>
@@ -232,11 +337,21 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
         )}
 
         {!isProcessing && capturedImage && !bestMatch && (
-          <div className="space-y-3">
+          <div className="space-y-2.5">
             <div className="relative overflow-hidden rounded-xl border border-border">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={capturedImage} alt="Captured medicine" className="w-full max-h-56 object-contain bg-black" />
               <Badge className="absolute top-2 right-2 bg-muted text-foreground">Scanned</Badge>
+            </div>
+            <div className="flex gap-2">
+              <Button onClick={rotateAndRescan} variant="outline" size="sm" className="flex-1">
+                <RotateCw className="h-3.5 w-3.5 mr-1.5" />
+                Rotate 90° &amp; Re-Scan
+              </Button>
+              <Button onClick={retryCapture} variant="outline" size="sm" className="flex-1">
+                <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
+                New Photo
+              </Button>
             </div>
           </div>
         )}
@@ -252,10 +367,6 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
                 Read: {ocrText.slice(0, 140)}
               </p>
             )}
-            <Button onClick={retryCapture} size="sm" variant="outline" className="w-full">
-              <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-              Retry Photo
-            </Button>
           </div>
         )}
       </CardContent>

@@ -16,22 +16,30 @@ import {
   BarChart3,
   CameraIcon,
   CheckCircle2,
+  Flashlight,
   FlipHorizontal,
   Loader2,
   QrCode,
   RotateCcw,
   Scan,
   Search,
+  Sparkles,
+  SwitchCamera,
   Upload,
   X,
+  ZoomIn,
 } from "lucide-react"
 import type { Medicine } from "@/lib/medicine-database"
 import {
   ALL_BARCODE_FORMATS,
   assessFrameQuality,
+  cropAndZoomCanvas,
   detectBarcodesOnCanvases,
+  getSharedOcrWorker,
   resolveCodeToMedicine,
+  runSerializedOcr,
   scanLiveFrameWithWorker,
+  scanMedicineFromCanvas,
   scanMedicineFromFile,
   type ScoredMedicineMatch,
   type TesseractWorkerLike,
@@ -44,24 +52,9 @@ interface LiveCameraScannerProps {
   catalog?: Medicine[]
 }
 
-interface BarcodeDetectorInstance {
-  detect: (source: ImageBitmapSource) => Promise<{ rawValue?: string; format?: string }[]>
-}
-
-interface BarcodeDetectorConstructor {
-  new (options?: { formats?: string[] }): BarcodeDetectorInstance
-  getSupportedFormats?: () => Promise<string[]>
-}
-
 const LINEAR_BARCODE_FORMATS = ALL_BARCODE_FORMATS.filter(
   (f) => f !== "qr_code" && f !== "data_matrix",
 )
-
-function getBarcodeDetectorCtor(): BarcodeDetectorConstructor | null {
-  if (typeof window === "undefined") return null
-  const ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructor }).BarcodeDetector
-  return typeof ctor === "function" ? ctor : null
-}
 
 export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false, catalog }: LiveCameraScannerProps) {
   const [isScanning, setIsScanning] = useState(false)
@@ -73,14 +66,18 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
   const [autoCapture, setAutoCapture] = useState<boolean>(autoStart)
   const [isPortrait, setIsPortrait] = useState<boolean>(false)
   const [mirror, setMirror] = useState<boolean>(false)
+  const [digitalZoom, setDigitalZoom] = useState<1 | 1.5 | 2>(1)
+  const [torchSupported, setTorchSupported] = useState(false)
+  const [torchOn, setTorchOn] = useState(false)
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([])
+  const [activeDeviceId, setActiveDeviceId] = useState<string | null>(null)
   const [foundMedicine, setFoundMedicine] = useState<Medicine | null>(null)
   const [foundMatch, setFoundMatch] = useState<ScoredMedicineMatch | null>(null)
   const [candidateMatches, setCandidateMatches] = useState<ScoredMedicineMatch[]>([])
   const [ocrReady, setOcrReady] = useState(false)
   const [scanCount, setScanCount] = useState(0)
 
-  const [barcodeSupported, setBarcodeSupported] = useState<boolean | null>(null)
-  const [supportedFormats, setSupportedFormats] = useState<string[]>([])
+  const [nativeBarcodeAvailable, setNativeBarcodeAvailable] = useState<boolean | null>(null)
   const [manualCode, setManualCode] = useState("")
   const [manualInvalid, setManualInvalid] = useState(false)
   const [manualLoading, setManualLoading] = useState(false)
@@ -94,58 +91,26 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
   const sparsePsmRef = useRef<string>("11")
   const consensusRef = useRef<{ id: string; count: number }>({ id: "", count: 0 })
   const scanningBusyRef = useRef(false)
+  const cameraGenRef = useRef(0)
 
-  // Check native BarcodeDetector capability
+  // Check native BarcodeDetector capability (ZXing pure-JS decoder is always available as universal fallback)
   useEffect(() => {
-    let active = true
-    const checkBarcodeSupport = async () => {
-      const Ctor = getBarcodeDetectorCtor()
-      if (!Ctor) {
-        if (active) {
-          setBarcodeSupported(false)
-          setSupportedFormats([])
-        }
-        return
-      }
-      try {
-        const formats = Ctor.getSupportedFormats ? await Ctor.getSupportedFormats() : ["qr_code", ...LINEAR_BARCODE_FORMATS]
-        if (active) {
-          setBarcodeSupported(true)
-          setSupportedFormats(formats)
-        }
-      } catch {
-        if (active) {
-          setBarcodeSupported(false)
-          setSupportedFormats([])
-        }
-      }
-    }
-    checkBarcodeSupport()
-    return () => {
-      active = false
-    }
+    const hasNative =
+      typeof window !== "undefined" &&
+      typeof (window as unknown as { BarcodeDetector?: unknown }).BarcodeDetector === "function"
+    setNativeBarcodeAvailable(hasNative)
   }, [])
 
-  // Initialize Tesseract worker
+  // Initialize shared singleton Tesseract worker cleanly without race conditions
   useEffect(() => {
     let cancelled = false
     const initWorker = async () => {
       try {
-        const Tesseract = await import("tesseract.js")
-        const worker = (await Tesseract.createWorker("eng")) as unknown as TesseractWorkerLike
-        sparsePsmRef.current = Tesseract.PSM.SPARSE_TEXT || "11"
-        if (worker.setParameters) {
-          await worker.setParameters({
-            tessedit_pageseg_mode: sparsePsmRef.current,
-            preserve_interword_spaces: "1",
-            user_defined_dpi: "300",
-          })
-        }
+        const { worker, psmSparse } = await getSharedOcrWorker()
+        sparsePsmRef.current = psmSparse
         if (!cancelled) {
           workerRef.current = worker
           setOcrReady(true)
-        } else {
-          await worker.terminate()
         }
       } catch (err) {
         console.error("Failed to initialize Tesseract:", err)
@@ -157,10 +122,7 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
     initWorker()
     return () => {
       cancelled = true
-      if (workerRef.current) {
-        workerRef.current.terminate().catch(() => {})
-        workerRef.current = null
-      }
+      workerRef.current = null
     }
   }, [])
 
@@ -193,22 +155,67 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
     }
   }
 
-  const startCamera = useCallback(async () => {
+  const startCamera = useCallback(async (preferredDeviceId?: string | null) => {
+    const myGen = ++cameraGenRef.current
     try {
       setError(null)
       if (!navigator.mediaDevices?.getUserMedia) {
-        setError("Camera access is not supported in this browser or non-HTTPS context. Use manual code lookup below.")
+        setError("Camera access is not supported in this browser or non-HTTPS context. Use Upload Photo or Manual Lookup below.")
         setIsScanning(false)
         return
       }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop())
+        streamRef.current = null
+      }
+      setTorchOn(false)
+      setTorchSupported(false)
       setIsScanning(true)
 
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
-        audio: false,
-      })
+      const chosenId = preferredDeviceId !== undefined ? preferredDeviceId : activeDeviceId
+      const videoConstraints: MediaTrackConstraints = chosenId
+        ? { deviceId: { exact: chosenId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+
+      let stream: MediaStream
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false })
+      } catch {
+        if (cameraGenRef.current !== myGen) return
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
+      }
+
+      if (cameraGenRef.current !== myGen) {
+        stream.getTracks().forEach((t) => t.stop())
+        return
+      }
 
       streamRef.current = stream
+
+      // Inspect track capabilities (continuous autofocus + torch + active device)
+      const videoTrack = stream.getVideoTracks()[0]
+      if (videoTrack) {
+        const caps = (videoTrack.getCapabilities?.() ?? {}) as {
+          torch?: boolean
+          focusMode?: string[]
+          deviceId?: string
+        }
+        if (caps.deviceId) setActiveDeviceId(caps.deviceId)
+        if (caps.torch) setTorchSupported(true)
+        if (Array.isArray(caps.focusMode) && caps.focusMode.includes("continuous")) {
+          videoTrack
+            .applyConstraints({ advanced: [{ focusMode: "continuous" } as unknown as MediaTrackConstraintSet] })
+            .catch(() => {})
+        }
+      }
+
+      // Enumerate available cameras once permissions are granted
+      if (navigator.mediaDevices.enumerateDevices) {
+        navigator.mediaDevices
+          .enumerateDevices()
+          .then((devs) => setVideoDevices(devs.filter((d) => d.kind === "videoinput")))
+          .catch(() => {})
+      }
 
       if (videoRef.current) {
         videoRef.current.srcObject = stream
@@ -220,13 +227,37 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
         }
       }
     } catch (err) {
+      if (cameraGenRef.current !== myGen) return
       console.error("Camera access error:", err)
-      setError("Unable to access camera. Check camera permissions or use the manual barcode / label lookup below.")
+      setError("Unable to access camera. Check camera permissions, or use Upload Photo / Manual Lookup below.")
       setIsScanning(false)
     }
-  }, [])
+  }, [activeDeviceId])
+
+  const toggleTorch = async () => {
+    const track = streamRef.current?.getVideoTracks()[0]
+    if (!track) return
+    const next = !torchOn
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as unknown as MediaTrackConstraintSet] })
+      setTorchOn(next)
+    } catch {
+      setTorchSupported(false)
+    }
+  }
+
+  const switchCameraDevice = () => {
+    if (videoDevices.length < 2) return
+    const currentIdx = videoDevices.findIndex((d) => d.deviceId === activeDeviceId)
+    const nextDevice = videoDevices[(currentIdx + 1) % videoDevices.length]
+    if (nextDevice?.deviceId) {
+      setActiveDeviceId(nextDevice.deviceId)
+      void startCamera(nextDevice.deviceId)
+    }
+  }
 
   const stopCamera = useCallback(() => {
+    cameraGenRef.current += 1
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
@@ -236,44 +267,83 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
       intervalRef.current = null
     }
     consensusRef.current = { id: "", count: 0 }
+    setTorchOn(false)
+    setTorchSupported(false)
     setIsScanning(false)
     setError(null)
   }, [])
 
-  const modeHasDetectorSupport =
-    barcodeSupported === true &&
-    (scanMode === "qr"
-      ? supportedFormats.length === 0 || supportedFormats.includes("qr_code")
-      : supportedFormats.length === 0 || LINEAR_BARCODE_FORMATS.some((fmt) => supportedFormats.includes(fmt)))
+  const captureVideoToCanvas = useCallback((): HTMLCanvasElement | null => {
+    if (!videoRef.current || !canvasRef.current) return null
+    const video = videoRef.current
+    if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) return null
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return null
+    canvas.width = video.videoWidth
+    canvas.height = video.videoHeight
+    ctx.save()
+    if (mirror) {
+      ctx.translate(canvas.width, 0)
+      ctx.scale(-1, 1)
+    }
+    ctx.filter = "none"
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
+    ctx.restore()
+    return cropAndZoomCanvas(canvas, digitalZoom)
+  }, [digitalZoom, mirror])
 
-  /** Capture a frame, check optical quality, and run multi-pass OCR or BarcodeDetector decoding */
+  /** Full 6-pass high-accuracy capture directly on current live camera frame */
+  const runHighResSnapshotPass = async () => {
+    if (scanningBusyRef.current) return
+    const workingCanvas = captureVideoToCanvas()
+    if (!workingCanvas) return
+    scanningBusyRef.current = true
+    setIsProcessing(true)
+    setError(null)
+    setLastScanKind("info")
+    setLastScanResult("Running high-accuracy multi-orientation & anti-glare scan on frame...")
+
+    try {
+      const result = await scanMedicineFromCanvas(workingCanvas, {
+        catalog,
+        onProgress: (_, msg) => setLastScanResult(msg),
+      })
+      if (result.best) {
+        setLastScanKind("success")
+        setLastScanResult(
+          `Verified ${result.best.medicine.name} (${result.best.confidence}% via ${result.matchedVia || result.passUsed})`,
+        )
+        setFoundMedicine(result.best.medicine)
+        setFoundMatch(result.best)
+        setCandidateMatches(result.candidates)
+        stopCamera()
+      } else {
+        setLastScanKind("warn")
+        setLastScanResult(
+          result.ocrText
+            ? `Read "${result.ocrText.slice(0, 75)}" — no confident database match. Try zooming in or Upload Photo.`
+            : "No crisp medicine text or barcode detected in snapshot. Adjust light & focus.",
+        )
+      }
+    } catch {
+      setError("Failed to scan snapshot. Please try again.")
+    } finally {
+      scanningBusyRef.current = false
+      setIsProcessing(false)
+    }
+  }
+
+  /** Capture a frame, check optical quality, and run multi-pass OCR or universal Barcode/QR decoding */
   const captureAndScan = useCallback(async () => {
-    if (scanningBusyRef.current || !videoRef.current || !canvasRef.current) return
+    if (scanningBusyRef.current) return
     scanningBusyRef.current = true
     setIsProcessing(true)
     setError(null)
 
     try {
-      const video = videoRef.current
-      if (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
-        return
-      }
-
-      const canvas = canvasRef.current
-      const ctx = canvas.getContext("2d")
-      if (!ctx) throw new Error("Unable to get canvas context")
-
-      canvas.width = video.videoWidth
-      canvas.height = video.videoHeight
-
-      ctx.save()
-      if (mirror) {
-        ctx.translate(canvas.width, 0)
-        ctx.scale(-1, 1)
-      }
-      ctx.filter = "none"
-      ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-      ctx.restore()
+      const canvas = captureVideoToCanvas()
+      if (!canvas) return
 
       const quality = assessFrameQuality(canvas)
       if (!quality.ok) {
@@ -285,7 +355,7 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
       setScanCount((c) => c + 1)
 
       if (scanMode === "text") {
-        // Opportunistic native barcode check even in text mode when a barcode is visible in frame
+        // Opportunistic universal barcode check even in text mode
         const quickCode = await detectBarcodesOnCanvases([canvas])
         if (quickCode) {
           const resolved = await resolveCodeToMedicine(quickCode.rawValue, catalog)
@@ -307,11 +377,13 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
         }
 
         setLastScanKind("info")
-        setLastScanResult("Analyzing centered label & anti-glare contrast...")
-        const matchResult = await scanLiveFrameWithWorker(workerRef.current, canvas, {
-          sparsePsm: sparsePsmRef.current,
-          catalog,
-        })
+        setLastScanResult("Analyzing centered label, rotation & anti-glare contrast...")
+        const matchResult = await runSerializedOcr(({ worker, psmSparse }) =>
+          scanLiveFrameWithWorker(worker, canvas, {
+            sparsePsm: psmSparse,
+            catalog,
+          }),
+        )
 
         if (matchResult.best) {
           const best = matchResult.best
@@ -319,8 +391,8 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
           const nextCount = prev.id === best.medicine.id ? prev.count + 1 : 1
           consensusRef.current = { id: best.medicine.id, count: nextCount }
 
-          // Require either >= 88% single-frame confidence or 2 consistent detections in Auto-Scan
-          const confirmed = !autoCapture || best.confidence >= 88 || nextCount >= 2
+          // Require >= 90% single-frame confidence OR 2 agreeing frames in Auto-Scan
+          const confirmed = !autoCapture || best.confidence >= 90 || nextCount >= 2
           if (confirmed) {
             setLastScanKind("success")
             setLastScanResult(
@@ -343,32 +415,21 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
         setLastScanKind("warn")
         setLastScanResult(
           matchResult.ocrText.length >= 3
-            ? `Read "${matchResult.ocrText.slice(0, 60)}" — move closer so the brand or composition line is sharp.`
+            ? `Read "${matchResult.ocrText.slice(0, 60)}" — move closer, try 1.5x Zoom, or tap Capture High-Res.`
             : "No crisp medicine text detected yet. Center the brand name inside the frame.",
         )
         return
       }
 
-      // Real BarcodeDetector API scanning for barcode & qr modes
-      const Ctor = getBarcodeDetectorCtor()
-      if (!Ctor || !modeHasDetectorSupport) {
-        setLastScanKind("warn")
-        setLastScanResult(
-          `Live ${scanMode === "qr" ? "QR code" : "barcode"} detection requires the browser BarcodeDetector API (unsupported in this browser). Enter the code manually below or switch to Text OCR.`,
-        )
-        return
-      }
-
+      // Universal Native + ZXing Barcode/QR scanning across all browsers
       const desiredFormats =
-        scanMode === "qr"
-          ? ["qr_code", "data_matrix"]
-          : LINEAR_BARCODE_FORMATS.filter((f) => supportedFormats.length === 0 || supportedFormats.includes(f))
+        scanMode === "qr" ? ["qr_code", "data_matrix"] : LINEAR_BARCODE_FORMATS
 
       const firstHit = await detectBarcodesOnCanvases([canvas], desiredFormats)
       if (!firstHit) {
         setLastScanKind("warn")
         setLastScanResult(
-          `No ${scanMode === "qr" ? "QR code" : "barcode"} detected in frame. Center the code steadily or enter it manually below.`,
+          `No ${scanMode === "qr" ? "QR code" : "barcode"} detected in frame. Center it steadily or try 1.5x Zoom.`,
         )
         return
       }
@@ -392,12 +453,12 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
       }
     } catch (err) {
       console.error("Scan error:", err)
-      setError("Failed to process camera frame. Please try again or use manual lookup below.")
+      setError("Failed to process camera frame. Please try again or use Upload Photo / Manual Lookup.")
     } finally {
       scanningBusyRef.current = false
       setIsProcessing(false)
     }
-  }, [autoCapture, catalog, mirror, modeHasDetectorSupport, scanMode, stopCamera, supportedFormats])
+  }, [autoCapture, captureVideoToCanvas, catalog, scanMode, stopCamera])
 
   const handleUploadPhotoFallback = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -529,15 +590,9 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
                 >
                   {ocrReady ? "OCR Ready" : "Loading OCR…"}
                 </span>
-                {barcodeSupported !== null && (
-                  <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                      barcodeSupported
-                        ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
-                        : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
-                    }`}
-                  >
-                    {barcodeSupported ? "BarcodeDetector Active" : "Manual Barcode Entry"}
+                {nativeBarcodeAvailable !== null && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/15 px-2 py-0.5 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                    {nativeBarcodeAvailable ? "Barcode + ZXing Active" : "ZXing Universal Barcode/QR"}
                   </span>
                 )}
               </div>
@@ -545,6 +600,16 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
           </div>
 
           <GlassButtonGroup aria-label="Scanner window controls" size="sm">
+            {isScanning && videoDevices.length > 1 && (
+              <GlassButtonGroupItem reveal="Switch Cam" onClick={switchCameraDevice}>
+                <SwitchCamera />
+              </GlassButtonGroupItem>
+            )}
+            {isScanning && torchSupported && (
+              <GlassButtonGroupItem reveal="Light" aria-pressed={torchOn} onClick={() => void toggleTorch()}>
+                <Flashlight />
+              </GlassButtonGroupItem>
+            )}
             <GlassButtonGroupItem
               reveal="Mirror"
               aria-pressed={mirror}
@@ -575,18 +640,6 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
               />
             </div>
           </div>
-
-          {/* Capability notice when BarcodeDetector isn't available for barcode/qr */}
-          {scanMode !== "text" && barcodeSupported === false && (
-            <div className="flex items-start gap-2.5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <p>
-                This browser does not expose the native <code className="font-mono">BarcodeDetector</code> API for live{" "}
-                {scanMode === "qr" ? "QR" : "barcode"} frames. Use the manual code lookup below or switch to{" "}
-                <strong>Text OCR</strong> to read medicine labels directly.
-              </p>
-            </div>
-          )}
 
           {/* Camera Viewport */}
           <div className="relative overflow-hidden rounded-2xl border border-border bg-black">
@@ -632,13 +685,6 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
                   >
                     Upload Photo
                   </GlassButton>
-                  <input
-                    ref={uploadFallbackRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleUploadPhotoFallback}
-                    className="hidden"
-                  />
                 </div>
                 {!ocrReady && scanMode === "text" && (
                   <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-amber-300">
@@ -648,11 +694,14 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
                 )}
               </div>
             ) : (
-              <div className="relative flex w-full items-center justify-center">
+              <div className="relative flex w-full items-center justify-center overflow-hidden">
                 <div className="relative w-full">
                   <video
                     ref={videoRef}
-                    className={`max-h-[55vh] w-full object-contain ${mirror ? "scale-x-[-1]" : ""}`}
+                    className="max-h-[55vh] w-full object-contain transition-transform duration-200"
+                    style={{
+                      transform: `${mirror ? "scaleX(-1) " : ""}scale(${digitalZoom})`,
+                    }}
                     playsInline
                     muted
                     autoPlay
@@ -813,6 +862,13 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
           </div>
 
           {/* Camera Scan Controls */}
+          <input
+            ref={uploadFallbackRef}
+            type="file"
+            accept="image/*"
+            onChange={handleUploadPhotoFallback}
+            className="hidden"
+          />
           {isScanning && !foundMedicine && (
             <div className="flex flex-wrap items-center justify-center gap-2">
               <GlassButton
@@ -825,19 +881,27 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
               >
                 {autoCapture ? "Auto Scanning" : "Manual Mode"}
               </GlassButton>
-              {!autoCapture && (
-                <GlassButton
-                  size="md"
-                  material="tinted"
-                  className="bg-[#0a6cff] text-white"
-                  onClick={() => void captureAndScan()}
-                  disabled={isProcessing}
-                  icon={isProcessing ? <Loader2 className="animate-spin" /> : <Scan />}
-                  iconPosition="start"
-                >
-                  {isProcessing ? "Scanning..." : "Scan Now"}
-                </GlassButton>
-              )}
+              <GlassButton
+                size="md"
+                material="tinted"
+                className="bg-[#0a6cff] text-white"
+                onClick={() => void runHighResSnapshotPass()}
+                disabled={isProcessing}
+                icon={isProcessing ? <Loader2 className="animate-spin" /> : <Sparkles />}
+                iconPosition="start"
+              >
+                {isProcessing ? "Scanning..." : "Capture High-Res"}
+              </GlassButton>
+              <GlassButton
+                size="md"
+                onClick={() =>
+                  setDigitalZoom((z) => (z === 1 ? 1.5 : z === 1.5 ? 2 : 1))
+                }
+                icon={<ZoomIn />}
+                iconPosition="start"
+              >
+                Zoom {digitalZoom}x
+              </GlassButton>
               <GlassButton size="md" onClick={stopCamera}>
                 Stop Camera
               </GlassButton>

@@ -9,6 +9,7 @@ import {
   CheckCircle,
   Loader2,
   Pill,
+  RotateCw,
   Search,
   ShoppingCart,
   Star,
@@ -35,7 +36,12 @@ import {
   searchMedicinesAsync,
   type Medicine,
 } from "@/lib/medicine-database"
-import { scanMedicineFromFile } from "@/lib/medicine-scanner"
+import {
+  loadFileToCanvas,
+  rotateCanvas,
+  scanMedicineFromCanvas,
+  type ScoredMedicineMatch,
+} from "@/lib/medicine-scanner"
 import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
 import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
@@ -81,11 +87,17 @@ function MedicinesPageContent() {
   const [uploadProgress, setUploadProgress] = useState(0)
   const [uploadPreviewUrl, setUploadPreviewUrl] = useState<string | null>(null)
   const [uploadOcrText, setUploadOcrText] = useState<string>("")
+  const [uploadCandidates, setUploadCandidates] = useState<ScoredMedicineMatch[]>([])
+  const [uploadExtractedTerms, setUploadExtractedTerms] = useState<string[]>([])
   const suggestionsRef = useRef<HTMLDivElement>(null)
+  const uploadCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const uploadFileNameRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     return () => {
-      if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl)
+      if (uploadPreviewUrl && uploadPreviewUrl.startsWith("blob:")) {
+        URL.revokeObjectURL(uploadPreviewUrl)
+      }
     }
   }, [uploadPreviewUrl])
 
@@ -186,28 +198,58 @@ function MedicinesPageContent() {
     }
   }
 
-  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ""
-    if (!file) return
+  const extractUploadLabelTerms = (text: string): string[] => {
+    const ignored = new Set([
+      "tablet", "tablets", "capsule", "capsules", "syrup", "suspension",
+      "each", "contains", "film", "coated", "uncoated", "keep", "store",
+      "reach", "children", "schedule", "warning", "caution", "india",
+      "pharma", "pharmaceuticals", "batch", "expiry", "price", "incl",
+      "taxes", "oral", "strip", "pack", "dose", "dosage", "physician",
+      "medical", "medicine", "licensed", "registered",
+    ])
+    const rawTokens = text
+      .replace(/[^a-zA-Z0-9\s-]/g, " ")
+      .split(/\s+/)
+      .map((t) => t.trim())
+      .filter((t) => /^[a-zA-Z][a-zA-Z0-9-]{3,}$/.test(t) && !ignored.has(t.toLowerCase()))
 
-    if (uploadPreviewUrl) URL.revokeObjectURL(uploadPreviewUrl)
-    setUploadPreviewUrl(URL.createObjectURL(file))
+    const seen = new Set<string>()
+    const unique: string[] = []
+    for (const token of rawTokens) {
+      const lower = token.toLowerCase()
+      if (!seen.has(lower)) {
+        seen.add(lower)
+        unique.push(token)
+        if (unique.length >= 8) break
+      }
+    }
+    return unique
+  }
+
+  const runUploadCanvasScan = async (canvas: HTMLCanvasElement, hintName?: string) => {
+    uploadCanvasRef.current = canvas
+    setUploadPreviewUrl(canvas.toDataURL("image/jpeg", 0.9))
     setUploadOcrText("")
+    setUploadCandidates([])
+    setUploadExtractedTerms([])
     setIsSearching(true)
     setUploadStatus("processing")
-    setUploadProgress(8)
-    setUploadMessage("Decoding image & checking barcodes...")
+    setUploadProgress(10)
+    setUploadMessage("Scanning barcodes, QR & multi-orientation OCR...")
 
     try {
-      const result = await scanMedicineFromFile(file, {
+      const result = await scanMedicineFromCanvas(canvas, {
+        fileNameHint: hintName,
         onProgress: (pct, msg) => {
           setUploadProgress(pct)
           setUploadMessage(msg)
         },
       })
 
-      setUploadOcrText(result.ocrText || "")
+      const extractedText = result.ocrText || ""
+      setUploadOcrText(extractedText)
+      setUploadCandidates(result.candidates)
+      setUploadExtractedTerms(extractUploadLabelTerms(extractedText))
       setUploadProgress(100)
 
       if (result.best) {
@@ -229,11 +271,11 @@ function MedicinesPageContent() {
       }
 
       setUploadStatus("error")
-      const detectedPreview = result.ocrText
-        ? `Extracted text: "${result.ocrText.substring(0, 90)}" — `
+      const detectedPreview = extractedText
+        ? `Extracted text: "${extractedText.substring(0, 90)}" — `
         : ""
       setUploadMessage(
-        `${detectedPreview}Could not match a medicine confidently from this image. Retry with a clearer view of the brand or search below.`,
+        `${detectedPreview}Could not match a medicine confidently from this image. Try Rotate 90°, click an extracted keyword below, or search manually.`,
       )
       playSoftAlert()
       toast.error("No confident medicine match from image")
@@ -246,6 +288,40 @@ function MedicinesPageContent() {
     } finally {
       setIsSearching(false)
     }
+  }
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    event.target.value = ""
+    if (!file) return
+
+    uploadFileNameRef.current = file.name
+    setUploadPreviewUrl(URL.createObjectURL(file))
+    setUploadOcrText("")
+    setUploadCandidates([])
+    setUploadExtractedTerms([])
+    setIsSearching(true)
+    setUploadStatus("processing")
+    setUploadProgress(6)
+    setUploadMessage("Decoding image & preparing high-contrast frames...")
+
+    try {
+      const canvas = await loadFileToCanvas(file)
+      await runUploadCanvasScan(canvas, file.name)
+    } catch (error) {
+      console.error(error)
+      setUploadStatus("error")
+      setUploadProgress(100)
+      setUploadMessage("Could not decode this image file. Try JPG or PNG photo.")
+      playSoftAlert()
+      setIsSearching(false)
+    }
+  }
+
+  const handleRotateUploadImage = async () => {
+    if (!uploadCanvasRef.current || isSearching) return
+    const rotated = rotateCanvas(uploadCanvasRef.current, 90)
+    await runUploadCanvasScan(rotated, uploadFileNameRef.current)
   }
 
   return (
@@ -630,13 +706,29 @@ function MedicinesPageContent() {
               </div>
 
               {uploadPreviewUrl && (
-                <div className="overflow-hidden rounded-2xl border border-border bg-black">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={uploadPreviewUrl}
-                    alt="Uploaded medicine packaging preview"
-                    className="max-h-56 w-full object-contain"
-                  />
+                <div className="space-y-2.5">
+                  <div className="overflow-hidden rounded-2xl border border-border bg-black">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={uploadPreviewUrl}
+                      alt="Uploaded medicine packaging preview"
+                      className="max-h-56 w-full object-contain"
+                    />
+                  </div>
+                  {uploadCanvasRef.current && (
+                    <div className="flex justify-end">
+                      <GlassButton
+                        size="sm"
+                        material="clear"
+                        onClick={handleRotateUploadImage}
+                        disabled={uploadStatus === "processing"}
+                        icon={<RotateCw className="size-3.5" />}
+                        iconPosition="start"
+                      >
+                        Rotate 90° &amp; Re-Scan
+                      </GlassButton>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -656,11 +748,53 @@ function MedicinesPageContent() {
               )}
 
               {uploadStatus === "error" && uploadMessage && (
-                <div className="space-y-2 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
+                <div className="space-y-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-900 dark:text-amber-200">
                   <div className="flex items-start gap-2">
                     <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                     <span>{uploadMessage}</span>
                   </div>
+                  {uploadCandidates.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold">Possible close matches — click to view:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {uploadCandidates.map((cand) => (
+                          <GlassButton
+                            key={cand.medicine.id}
+                            size="sm"
+                            material="clear"
+                            onClick={() => {
+                              setSearchQuery(cand.medicine.name)
+                              setSearchResults(uploadCandidates.map((c) => c.medicine))
+                              setSelectedMedicine(cand.medicine)
+                              setActiveTab("search")
+                            }}
+                          >
+                            {cand.medicine.name} ({cand.confidence}%)
+                          </GlassButton>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {uploadExtractedTerms.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold">Click a detected label word to search:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {uploadExtractedTerms.map((term) => (
+                          <GlassButton
+                            key={term}
+                            size="sm"
+                            material="clear"
+                            onClick={() => {
+                              setActiveTab("search")
+                              pickSuggestion(term)
+                            }}
+                          >
+                            {term}
+                          </GlassButton>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   {uploadOcrText && (
                     <pre className="max-h-24 overflow-auto whitespace-pre-wrap rounded-xl bg-black/5 p-2 font-mono text-[11px] dark:bg-white/5">
                       {uploadOcrText}

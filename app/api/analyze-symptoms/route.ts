@@ -11,10 +11,17 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Symptoms are required" }, { status: 400 })
     }
 
+    const rawSeverity = body?.severityHint
+    const severityHint =
+      rawSeverity === "mild" || rawSeverity === "moderate" || rawSeverity === "severe"
+        ? rawSeverity
+        : null
+
     const result = runOfflineClinicalTriage({
       symptoms: input,
       duration: typeof body?.duration === "string" ? body.duration : null,
       ageGroup: typeof body?.ageGroup === "string" ? body.ageGroup : null,
+      severityHint,
     })
 
     return NextResponse.json(result, { status: 200 })

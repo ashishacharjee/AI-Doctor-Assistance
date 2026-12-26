@@ -93,7 +93,7 @@ function getSuggestedQuestions(content: string) {
   return ["Can you explain more about this?", "What are the common side effects of these medicines?", "Are there any home remedies?"]
 }
 
-export function AIDocChat() {
+export function AIDocChat({ initialPrompt }: { initialPrompt?: string } = {}) {
   const [messages, setMessages] = useState<Message[]>([
     {
       id: "welcome",
@@ -117,6 +117,12 @@ How can I help you feel better today? You can discuss:
   const [speechSupported, setSpeechSupported] = useState(false)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const recognitionRef = useRef<SpeechRecognitionInstanceLike | null>(null)
+
+  useEffect(() => {
+    if (initialPrompt && initialPrompt.trim()) {
+      setInputMessage(initialPrompt.trim())
+    }
+  }, [initialPrompt])
 
   // Hydrate prior session messages from Supabase cleanly
   useEffect(() => {

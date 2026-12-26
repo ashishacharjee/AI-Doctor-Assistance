@@ -15,7 +15,6 @@ import {
   Pill,
   RotateCcw,
   Search,
-  Sparkles,
   Stethoscope,
 } from "lucide-react"
 import {
@@ -66,29 +65,50 @@ const symptomCategories: SymptomCategory[] = [
     symptoms: ["Cough", "Sore Throat", "Runny Nose", "Shortness of Breath", "Wheezing"],
   },
   {
-    name: "Digestive",
+    name: "Digestive & Liver",
     icon: <Heart className="h-5 w-5" />,
-    symptoms: ["Nausea", "Vomiting", "Diarrhea", "Stomach Pain", "Heartburn"],
+    symptoms: [
+      "Nausea",
+      "Vomiting",
+      "Diarrhea",
+      "Stomach Pain",
+      "Heartburn",
+      "Bloating",
+      "Constipation",
+      "Loss of Appetite",
+      "Yellow Eyes",
+    ],
   },
   {
     name: "Neurological",
     icon: <Brain className="h-5 w-5" />,
-    symptoms: ["Headache", "Dizziness", "Fatigue", "Insomnia", "Anxiety"],
+    symptoms: ["Headache", "Dizziness", "Fatigue", "Insomnia", "Anxiety", "Blurred Vision", "Numbness", "Stiff Neck"],
   },
   {
-    name: "General",
+    name: "Fever & General",
     icon: <Activity className="h-5 w-5" />,
-    symptoms: ["Fever", "Chills", "Muscle Pain", "Joint Pain", "Sweating"],
+    symptoms: ["Fever", "Chills", "Sweating", "Muscle Pain", "Joint Pain", "Night Sweats"],
   },
   {
-    name: "Skin",
-    icon: <Sparkles className="h-5 w-5" />,
-    symptoms: ["Rash", "Itching", "Swelling", "Acne", "Dry Mouth"],
+    name: "Urinary & Renal",
+    icon: <Activity className="h-5 w-5" />,
+    symptoms: ["Painful Urination", "Frequent Urination", "Back Pain", "Dark Urine"],
   },
   {
-    name: "Allergy & ENT",
+    name: "Skin & Allergy / ENT",
     icon: <Stethoscope className="h-5 w-5" />,
-    symptoms: ["Sneezing", "Eye Redness", "Ear Pain", "Loss of Smell", "Difficulty Swallowing"],
+    symptoms: [
+      "Rash",
+      "Itching",
+      "Swelling",
+      "Sneezing",
+      "Eye Redness",
+      "Eye Pain",
+      "Ear Pain",
+      "Loss of Smell",
+      "Difficulty Swallowing",
+      "Dry Mouth",
+    ],
   },
 ]
 
@@ -105,12 +125,21 @@ const AGE_GROUP_OPTIONS = [
   { value: "senior", label: "Senior (60+ yrs)" },
 ]
 
+const SEVERITY_OPTIONS = [
+  { value: "mild", label: "Mild (manageable)" },
+  { value: "moderate", label: "Moderate (disruptive)" },
+  { value: "severe", label: "Severe (intense)" },
+]
+
 interface AnalysisCondition {
   name: string
   probability: number
   description: string
   severity: string
   medicines?: string[]
+  matchedSymptoms?: string[]
+  recommendedTests?: string[]
+  specialist?: string
 }
 
 interface AnalysisResult {
@@ -119,6 +148,12 @@ interface AnalysisResult {
   severity: string
   disclaimer: string
   aiStatus?: string
+  emergencyLevel?: "none" | "warning" | "critical"
+  parsedSymptoms?: string[]
+  negatedSymptoms?: string[]
+  followUpQuestions?: string[]
+  redFlags?: string[]
+  vitalsSummary?: string
 }
 
 export default function SymptomsPage() {
@@ -146,6 +181,8 @@ function SymptomsPageContent() {
   const [selectedSymptoms, setSelectedSymptoms] = useState<string[]>([])
   const [duration, setDuration] = useState<string | null>("2-3-days")
   const [ageGroup, setAgeGroup] = useState<string | null>("adult")
+  const [severityHint, setSeverityHint] = useState<string | null>("moderate")
+  const [chatInitialPrompt, setChatInitialPrompt] = useState<string>("")
   const [inputInvalid, setInputInvalid] = useState(false)
 
   const [analysisResult, setAnalysisResult] = useState<AnalysisResult | null>(null)
@@ -226,6 +263,7 @@ function SymptomsPageContent() {
           symptoms: parts,
           duration,
           ageGroup,
+          severityHint,
         }),
       })
 
@@ -383,8 +421,8 @@ function SymptomsPageContent() {
                     />
                   </div>
 
-                  {/* Select duration & age group with gooey GlassSelect */}
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  {/* Select duration, age group & severity with gooey GlassSelect */}
+                  <div className="grid gap-4 sm:grid-cols-3">
                     <GlassSelect
                       label="Symptom Duration"
                       options={DURATION_OPTIONS}
@@ -397,6 +435,13 @@ function SymptomsPageContent() {
                       options={AGE_GROUP_OPTIONS}
                       value={ageGroup}
                       onValueChange={setAgeGroup}
+                      className="w-full"
+                    />
+                    <GlassSelect
+                      label="Symptom Severity"
+                      options={SEVERITY_OPTIONS}
+                      value={severityHint}
+                      onValueChange={setSeverityHint}
                       className="w-full"
                     />
                   </div>
@@ -568,7 +613,19 @@ function SymptomsPageContent() {
                     )}
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <GlassButton size="md" onClick={() => setActiveTab("chat")} icon={<MessageCircle />} iconPosition="start">
+                    <GlassButton
+                      size="md"
+                      onClick={() => {
+                        const topNames = analysisResult.conditions.slice(0, 2).map((c) => c.name).join(" or ")
+                        const symSummary = (analysisResult.parsedSymptoms || []).join(", ") || combinedInputText
+                        setChatInitialPrompt(
+                          `I have ${symSummary} (${duration ?? "2-3 days"}). Symptom checker highlighted ${topNames}. Can you clarify what I should check next?`,
+                        )
+                        setActiveTab("chat")
+                      }}
+                      icon={<MessageCircle />}
+                      iconPosition="start"
+                    >
                       Ask Dr. AI Follow-up
                     </GlassButton>
                     <GlassButton asChild pull={false} size="md" material="tinted" className="bg-neutral-900 text-white dark:bg-white dark:text-neutral-900" icon={<Stethoscope />} iconPosition="start">
@@ -576,6 +633,30 @@ function SymptomsPageContent() {
                     </GlassButton>
                   </div>
                 </div>
+
+                {(analysisResult.vitalsSummary ||
+                  (analysisResult.parsedSymptoms && analysisResult.parsedSymptoms.length > 0) ||
+                  (analysisResult.negatedSymptoms && analysisResult.negatedSymptoms.length > 0)) && (
+                  <div className="rounded-3xl border border-border bg-surface/85 p-4 text-xs">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {analysisResult.vitalsSummary && (
+                        <span className="inline-flex items-center rounded-full bg-sky-500/15 px-3 py-1 font-semibold text-sky-700 dark:text-sky-300">
+                          Vitals: {analysisResult.vitalsSummary}
+                        </span>
+                      )}
+                      {analysisResult.parsedSymptoms && analysisResult.parsedSymptoms.length > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-emerald-500/15 px-3 py-1 font-medium text-emerald-700 dark:text-emerald-300">
+                          Active: {analysisResult.parsedSymptoms.join(", ")}
+                        </span>
+                      )}
+                      {analysisResult.negatedSymptoms && analysisResult.negatedSymptoms.length > 0 && (
+                        <span className="inline-flex items-center rounded-full bg-muted px-3 py-1 font-medium text-muted-foreground">
+                          Negated (excluded): {analysisResult.negatedSymptoms.join(", ")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 {/* Possible Conditions inside frosted GlassCards over ambient colour strip */}
                 <div className="relative isolate overflow-hidden rounded-3xl p-4 sm:p-6" style={{ background: "linear-gradient(135deg, rgba(14,165,233,0.16), rgba(16,185,129,0.14), rgba(244,63,94,0.12))" }}>
@@ -588,15 +669,45 @@ function SymptomsPageContent() {
                             <h3 className="font-serif text-xl">{cond.name}</h3>
                             <p className="mt-1 text-sm opacity-75">{cond.description}</p>
                           </div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <span className="rounded-full bg-current/10 px-3 py-1 text-xs font-semibold tabular-nums">
                               {cond.probability}% match
                             </span>
                             <span className="rounded-full bg-current/10 px-3 py-1 text-xs capitalize">
                               {cond.severity}
                             </span>
+                            {cond.specialist && (
+                              <Link
+                                href="/doctors"
+                                className="rounded-full border border-current/25 px-3 py-1 text-xs font-medium hover:underline"
+                              >
+                                {cond.specialist}
+                              </Link>
+                            )}
                           </div>
                         </div>
+
+                        {cond.matchedSymptoms && cond.matchedSymptoms.length > 0 && (
+                          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="font-semibold opacity-70">Matched clues:</span>
+                            {cond.matchedSymptoms.map((ms) => (
+                              <span key={ms} className="rounded-full bg-current/10 px-2.5 py-0.5 capitalize">
+                                {ms}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {cond.recommendedTests && cond.recommendedTests.length > 0 && (
+                          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="font-semibold opacity-70">Suggested Tests:</span>
+                            {cond.recommendedTests.map((t) => (
+                              <span key={t} className="rounded-full border border-current/20 px-2.5 py-0.5 opacity-90">
+                                {t}
+                              </span>
+                            ))}
+                          </div>
+                        )}
 
                         {cond.medicines && cond.medicines.length > 0 && (
                           <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -607,16 +718,10 @@ function SymptomsPageContent() {
                             {cond.medicines.map((med, i) => {
                               const normalizedMed = med.trim().toLowerCase()
                               const isCareAction =
-                                normalizedMed.startsWith("consult ") ||
-                                new Set([
-                                  "counseling",
-                                  "meditation",
-                                  "rest",
-                                  "salt water gargle",
-                                  "hydration",
-                                  "seek urgent care",
-                                  "sugar",
-                                ]).has(normalizedMed)
+                                /^(consult|seek|urgent|call|avoid|plenty|15g|hydration|rest|counseling|meditation|salt water|4-7-8|steam|fiber|betadine)/i.test(
+                                  normalizedMed,
+                                )
+                              const queryTerm = med.replace(/\s*\([^)]*\)/g, "").trim()
                               return isCareAction ? (
                                 <span
                                   key={i}
@@ -626,7 +731,7 @@ function SymptomsPageContent() {
                                 </span>
                               ) : (
                                 <GlassButton key={i} asChild pull={false} size="sm">
-                                  <Link href={`/medicines?q=${encodeURIComponent(med)}`}>{med}</Link>
+                                  <Link href={`/medicines?q=${encodeURIComponent(queryTerm || med)}`}>{med}</Link>
                                 </GlassButton>
                               )
                             })}
@@ -636,6 +741,31 @@ function SymptomsPageContent() {
                     ))}
                   </div>
                 </div>
+
+                {analysisResult.followUpQuestions && analysisResult.followUpQuestions.length > 0 && (
+                  <div className="rounded-3xl border border-border bg-surface/90 p-5 sm:p-6">
+                    <h3 className="flex items-center gap-2 font-serif text-lg text-foreground">
+                      <MessageCircle className="size-4 text-sky-500" />
+                      Clarifying Questions (Click to Discuss in Dr. AI Chat)
+                    </h3>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {analysisResult.followUpQuestions.map((q, idx) => (
+                        <GlassButton
+                          key={idx}
+                          size="sm"
+                          material="clear"
+                          onClick={() => {
+                            const topName = analysisResult.conditions[0]?.name || "these symptoms"
+                            setChatInitialPrompt(`Regarding ${topName}: ${q}`)
+                            setActiveTab("chat")
+                          }}
+                        >
+                          {q}
+                        </GlassButton>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Recommendations */}
                 <div className="rounded-3xl border border-border bg-surface/90 p-6">
@@ -689,7 +819,7 @@ function SymptomsPageContent() {
         {/* TAB 4: DR. AI CHAT */}
         {activeTab === "chat" && (
           <section className="mx-auto mt-8 max-w-4xl">
-            <AIDocChat />
+            <AIDocChat initialPrompt={chatInitialPrompt} />
           </section>
         )}
       </main>

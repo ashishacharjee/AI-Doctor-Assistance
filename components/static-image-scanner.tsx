@@ -5,9 +5,14 @@ import { useEffect, useRef, useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { Scan, ImageIcon, Loader2, CheckCircle, AlertTriangle } from "lucide-react"
+import { Scan, ImageIcon, Loader2, CheckCircle, AlertTriangle, RotateCw } from "lucide-react"
 import type { Medicine } from "@/lib/medicine-database"
-import { scanMedicineFromFile, type ScoredMedicineMatch } from "@/lib/medicine-scanner"
+import {
+  loadFileToCanvas,
+  rotateCanvas,
+  scanMedicineFromCanvas,
+  type ScoredMedicineMatch,
+} from "@/lib/medicine-scanner"
 
 interface StaticImageScannerProps {
   onMedicineFound: (medicine: Medicine) => void
@@ -23,33 +28,31 @@ export default function StaticImageScanner({ onMedicineFound, catalog }: StaticI
   const [candidates, setCandidates] = useState<ScoredMedicineMatch[]>([])
   const [activeId, setActiveId] = useState<string | null>(null)
   const [progress, setProgress] = useState<number>(0)
+
   const inputRef = useRef<HTMLInputElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const fileNameRef = useRef<string | undefined>(undefined)
 
   useEffect(() => {
     return () => {
-      if (preview) URL.revokeObjectURL(preview)
+      if (preview && preview.startsWith("blob:")) URL.revokeObjectURL(preview)
     }
   }, [preview])
 
-  const onSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0]
-    e.target.value = ""
-    if (!file) return
-
-    if (preview) URL.revokeObjectURL(preview)
-    const url = URL.createObjectURL(file)
-    setPreview(url)
-    setFileName(file.name)
+  const scanCanvas = async (canvas: HTMLCanvasElement, hintName?: string) => {
+    canvasRef.current = canvas
+    setPreview(canvas.toDataURL("image/jpeg", 0.9))
     setStatus("processing")
-    setStatusText("Preparing high-contrast label scan...")
-    setProgress(8)
+    setStatusText("Scanning packaging with multi-pass OCR & barcode checks...")
+    setProgress(10)
     setOcrText("")
     setCandidates([])
     setActiveId(null)
 
     try {
-      const result = await scanMedicineFromFile(file, {
+      const result = await scanMedicineFromCanvas(canvas, {
         catalog,
+        fileNameHint: hintName,
         onProgress: (pct, msg) => {
           setProgress(pct)
           setStatusText(msg)
@@ -72,8 +75,8 @@ export default function StaticImageScanner({ onMedicineFound, catalog }: StaticI
         setStatus("error")
         setStatusText(
           result.ocrText
-            ? "OCR read text from the image, but no medicine name or active salt matched with sufficient confidence. Try a sharper angle on the brand name or search manually."
-            : "Could not read text or a barcode from this image. Try better lighting and focus closely on the medicine name.",
+            ? "OCR read text from the image, but no medicine name or active salt matched confidently. Try Rotate 90° or focus closer on the brand name."
+            : "Could not read text or barcode from this image. Try better lighting or Rotate 90°.",
         )
       }
     } catch (err) {
@@ -83,12 +86,36 @@ export default function StaticImageScanner({ onMedicineFound, catalog }: StaticI
     }
   }
 
+  const onSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+
+    fileNameRef.current = file.name
+    setFileName(file.name)
+    setStatus("processing")
+    setStatusText("Decoding image...")
+    try {
+      const canvas = await loadFileToCanvas(file)
+      await scanCanvas(canvas, file.name)
+    } catch {
+      setStatus("error")
+      setStatusText("Could not decode image file. Try a standard JPG or PNG.")
+    }
+  }
+
+  const handleRotateAndRescan = () => {
+    if (!canvasRef.current || status === "processing") return
+    const rotated = rotateCanvas(canvasRef.current, 90)
+    void scanCanvas(rotated, fileNameRef.current)
+  }
+
   return (
     <Card className="h-full border-border bg-surface/90 text-foreground backdrop-blur-md">
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-lg">
           <ImageIcon className="h-5 w-5" />
-          Upload Medicine Image (Multi-Pass OCR)
+          Upload Medicine Image (Multi-Pass OCR &amp; Barcode)
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -97,7 +124,7 @@ export default function StaticImageScanner({ onMedicineFound, catalog }: StaticI
           <Button
             variant="outline"
             onClick={() => inputRef.current?.click()}
-            className="w-full"
+            className="flex-1"
             disabled={status === "processing"}
           >
             {status === "processing" ? (
@@ -112,6 +139,11 @@ export default function StaticImageScanner({ onMedicineFound, catalog }: StaticI
               </>
             )}
           </Button>
+          {preview && status !== "processing" && (
+            <Button variant="outline" size="icon" onClick={handleRotateAndRescan} title="Rotate 90° and Re-Scan" aria-label="Rotate 90° and Re-Scan">
+              <RotateCw className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         {fileName && <p className="text-xs text-muted-foreground">{fileName}</p>}

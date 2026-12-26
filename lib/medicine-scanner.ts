@@ -170,6 +170,76 @@ const SALT_EQUIVALENCES: Record<string, string> = {
   aluminium: "aluminum",
 }
 
+// Common Indian pharmacy brand-to-molecule expansion when only brand face is visible in frame
+const INDIAN_BRAND_ALIASES: Record<string, string[]> = {
+  clavam: ["amoxicillin", "clavulanate", "augmentin"],
+  moxikind: ["amoxicillin", "clavulanate", "augmentin"],
+  mox: ["amoxicillin"],
+  novamox: ["amoxicillin"],
+  azee: ["azithromycin"],
+  azithral: ["azithromycin"],
+  zifi: ["cefixime"],
+  taxim: ["cefixime"],
+  mahacef: ["cefixime"],
+  pantop: ["pantoprazole"],
+  pantocid: ["pantoprazole"],
+  omez: ["omeprazole"],
+  razo: ["rabeprazole"],
+  rabeloc: ["rabeprazole"],
+  aciloc: ["ranitidine"],
+  rantac: ["ranitidine"],
+  zinetac: ["ranitidine"],
+  ecosprin: ["aspirin"],
+  disprin: ["aspirin"],
+  stamlo: ["amlodipine"],
+  amlong: ["amlodipine"],
+  telma: ["telmisartan"],
+  telmikind: ["telmisartan"],
+  storvas: ["atorvastatin"],
+  atorlip: ["atorvastatin"],
+  atorva: ["atorvastatin"],
+  rosuvas: ["rosuvastatin"],
+  crestor: ["rosuvastatin"],
+  glimestar: ["glimepiride"],
+  amaryl: ["glimepiride"],
+  glycomet: ["metformin"],
+  gluconorm: ["metformin"],
+  zyrtec: ["cetirizine"],
+  okacet: ["cetirizine"],
+  cetzine: ["cetirizine"],
+  alerid: ["cetirizine"],
+  levocet: ["levocetirizine"],
+  xyzal: ["levocetirizine"],
+  montair: ["montelukast"],
+  montek: ["montelukast"],
+  allegra: ["fexofenadine"],
+  dolo: ["paracetamol"],
+  crocin: ["paracetamol"],
+  calpol: ["paracetamol"],
+  pacimol: ["paracetamol"],
+  brufen: ["ibuprofen"],
+  combiflam: ["ibuprofen", "paracetamol"],
+  zerodol: ["aceclofenac"],
+  voveran: ["diclofenac"],
+  meftal: ["mefenamic"],
+  asthalin: ["salbutamol"],
+  uprise: ["vitamind3", "cholecalciferol"],
+  caldikind: ["vitamind3", "calcium"],
+  shelcal: ["calcium"],
+  neurobion: ["vitaminb12"],
+  becosules: ["vitamin", "vitaminb12"],
+  limcee: ["vitaminc"],
+  celin: ["vitaminc"],
+  electral: ["electrolyte", "ors"],
+  flagyl: ["metronidazole"],
+  metrogyl: ["metronidazole"],
+  ciplox: ["ciprofloxacin"],
+  cifran: ["ciprofloxacin"],
+  norflox: ["norfloxacin"],
+  gelusil: ["antacid"],
+  digene: ["antacid"],
+}
+
 const SALT_NOISE = new Set([
   "acid", "sodium", "potassium", "hydrochloride", "hcl", "maleate", "fumarate",
   "tartrate", "succinate", "mesylate", "besylate", "dihydrate", "trihydrate",
@@ -193,7 +263,7 @@ function normalizeText(input: string): string {
     .trim()
 }
 
-// Generate OCR confusion-repaired variants for alphanumeric foil/strip misreads (1<->l/i, 0<->o, rn<->m)
+// Generate OCR confusion-repaired variants for alphanumeric foil/strip misreads (1<->l/i, 0<->o, rn<->m, vv<->w, cl<->d)
 function generateOcrTokenVariants(token: string): string[] {
   const lower = token.toLowerCase()
   const out = new Set<string>([lower, canonicalizeToken(lower)])
@@ -209,10 +279,19 @@ function generateOcrTokenVariants(token: string): string[] {
     out.add(iFixed)
     out.add(canonicalizeToken(iFixed))
   }
-  if (lower.includes("rn")) {
-    const mFixed = lower.replace(/rn/g, "m")
-    out.add(mFixed)
-    out.add(canonicalizeToken(mFixed))
+  const ligatureSubs: [RegExp, string][] = [
+    [/rn/g, "m"],
+    [/vv/g, "w"],
+    [/cl/g, "d"],
+    [/ii/g, "u"],
+    [/li/g, "h"],
+  ]
+  for (const [pat, rep] of ligatureSubs) {
+    if (pat.test(lower)) {
+      const fixed = lower.replace(pat, rep)
+      out.add(fixed)
+      out.add(canonicalizeToken(fixed))
+    }
   }
   return Array.from(out)
 }
@@ -221,7 +300,8 @@ function boundedLevenshtein(a: string, b: string): number {
   if (a === b) return 0
   const la = a.length
   const lb = b.length
-  if (Math.abs(la - lb) > 3) return Math.abs(la - lb)
+  const maxDiff = Math.max(la, lb) >= 10 ? 4 : 3
+  if (Math.abs(la - lb) > maxDiff) return Math.abs(la - lb)
   const dp = Array.from({ length: la + 1 }, () => new Array<number>(lb + 1).fill(0))
   for (let i = 0; i <= la; i++) dp[i][0] = i
   for (let j = 0; j <= lb; j++) dp[0][j] = j
@@ -405,7 +485,9 @@ function bestTokenSimilarity(
       }
     }
   }
-  if (bestSim >= 0.83) {
+  // Longer chemical names tolerate 2-3 blister/glare character defects safely
+  const threshold = targetToken.length >= 9 ? 0.72 : targetToken.length >= 6 ? 0.76 : 0.80
+  if (bestSim >= threshold) {
     return { kind: "fuzzy", similarity: bestSim, matchedWord: bestWord }
   }
   return { kind: "none", similarity: bestSim, matchedWord: "" }
@@ -439,13 +521,32 @@ export function matchMedicineFromOCR(
   }
 
   const allRawWords = fullNorm.split(" ").filter(Boolean)
-  const meaningfulTokens = Array.from(
-    new Set(
-      allRawWords.filter(
-        (w) => w.length >= 3 && !PACKAGING_NOISE_WORDS.has(w) && !/^\d+$/.test(w),
-      ),
-    ),
+  const tokenPool = allRawWords.filter(
+    (w) => w.length >= 3 && !PACKAGING_NOISE_WORDS.has(w) && !/^\d+$/.test(w),
   )
+
+  // Recover blister-bubble seam splits (e.g. "para cetamol" -> "paracetamol", "amoxi cillin" -> "amoxicillin")
+  for (let i = 0; i < allRawWords.length - 1; i++) {
+    const a = allRawWords[i]
+    const b = allRawWords[i + 1]
+    if (/^[a-z]{3,}$/.test(a) && /^[a-z]{3,}$/.test(b)) {
+      const glued = `${a}${b}`
+      if (!PACKAGING_NOISE_WORDS.has(glued)) {
+        tokenPool.push(glued)
+      }
+    }
+  }
+
+  // Expand known Indian brand names into their canonical active molecules
+  for (const tok of [...tokenPool]) {
+    const baseKey = tok.replace(/\d+$/, "")
+    const aliases = INDIAN_BRAND_ALIASES[tok] || INDIAN_BRAND_ALIASES[baseKey]
+    if (aliases) {
+      for (const a of aliases) tokenPool.push(a)
+    }
+  }
+
+  const meaningfulTokens = Array.from(new Set(tokenPool))
 
   const tokenVariantsMap = new Map<string, string[]>()
   const canonicalOcrWords = new Set<string>()
@@ -916,20 +1017,44 @@ export function assessFrameQuality(canvas: HTMLCanvasElement): FrameQuality {
   const variance = count > 0 ? Math.max(0, sumSq / count - brightness * brightness) : 0
   const sharpness = edgeCount > 0 ? edgeSum / edgeCount : 0
 
-  if (brightness < 18) {
+  if (brightness < 14) {
     return { ok: false, brightness, variance, sharpness, reason: "Frame too dark. Move to brighter light." }
   }
-  if (brightness > 246 && variance < 120) {
+  if (brightness > 248 && variance < 100) {
     return { ok: false, brightness, variance, sharpness, reason: "Too much glare/overexposure on strip." }
   }
-  if (variance < 90) {
+  if (variance < 50) {
     return { ok: false, brightness, variance, sharpness, reason: "No readable surface in frame. Center medicine label." }
   }
-  if (sharpness < 3.2) {
-    return { ok: false, brightness, variance, sharpness, reason: "Image appears blurry. Hold steady and let camera focus." }
+  // Balanced for real 480p-1080p laptop/mobile webcams while still catching blank/smeared frames
+  if (sharpness < 1.35) {
+    return { ok: false, brightness, variance, sharpness, reason: "Image too blurry. Hold steady and bring text into focus." }
   }
 
   return { ok: true, brightness, variance, sharpness }
+}
+
+/**
+ * Center-crop & macro-upscale a video or photo canvas by `zoomFactor` (>= 1)
+ * so small print on medicine strips fills the OCR/barcode viewport cleanly.
+ */
+export function cropAndZoomCanvas(src: HTMLCanvasElement, zoomFactor = 1): HTMLCanvasElement {
+  const zoom = Math.max(1, Math.min(3, zoomFactor))
+  if (zoom <= 1.01) return src
+  const cw = Math.max(64, Math.round(src.width / zoom))
+  const ch = Math.max(64, Math.round(src.height / zoom))
+  const sx = Math.max(0, Math.round((src.width - cw) / 2))
+  const sy = Math.max(0, Math.round((src.height - ch) / 2))
+  const out = document.createElement("canvas")
+  out.width = Math.max(src.width, 960)
+  out.height = Math.round((ch / cw) * out.width)
+  const ctx = out.getContext("2d")
+  if (ctx) {
+    ctx.imageSmoothingEnabled = true
+    ctx.imageSmoothingQuality = "high"
+    ctx.drawImage(src, sx, sy, cw, ch, 0, 0, out.width, out.height)
+  }
+  return out
 }
 
 function buildPreprocessedVariants(srcCanvas: HTMLCanvasElement): {
@@ -937,6 +1062,7 @@ function buildPreprocessedVariants(srcCanvas: HTMLCanvasElement): {
   adaptiveBinary: HTMLCanvasElement
   inverted: HTMLCanvasElement
   centerCrop: HTMLCanvasElement
+  isDarkBackground: boolean
 } {
   const w = srcCanvas.width
   const h = srcCanvas.height
@@ -946,13 +1072,16 @@ function buildPreprocessedVariants(srcCanvas: HTMLCanvasElement): {
   const n = w * h
   const gray = new Uint8Array(n)
   const hist = new Uint32Array(256)
+  let graySum = 0
 
   for (let i = 0; i < n; i++) {
     const o = i * 4
     const g = Math.round(0.299 * px[o] + 0.587 * px[o + 1] + 0.114 * px[o + 2])
     gray[i] = g
+    graySum += g
     hist[g]++
   }
+  const isDarkBackground = graySum / Math.max(1, n) < 110
 
   // Percentile contrast stretch (2%..98%) to neutralize dim lighting & glare
   let acc = 0
@@ -1075,10 +1204,10 @@ function buildPreprocessedVariants(srcCanvas: HTMLCanvasElement): {
   cc.imageSmoothingQuality = "high"
   cc.drawImage(enhanced, cropX, cropY, cropW, cropH, 0, 0, outCropW, outCropH)
 
-  return { enhanced, adaptiveBinary, inverted, centerCrop: cropCanvas }
+  return { enhanced, adaptiveBinary, inverted, centerCrop: cropCanvas, isDarkBackground }
 }
 
-function rotateCanvas(src: HTMLCanvasElement, deg: 90 | 180 | 270): HTMLCanvasElement {
+export function rotateCanvas(src: HTMLCanvasElement, deg: 90 | 180 | 270): HTMLCanvasElement {
   const out = document.createElement("canvas")
   const swap = deg === 90 || deg === 270
   out.width = swap ? src.height : src.width
@@ -1125,26 +1254,163 @@ export async function detectBarcodesOnCanvases(
   formats?: readonly string[],
 ): Promise<{ rawValue: string; format: string } | null> {
   if (typeof window === "undefined") return null
-  const Ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtorLike }).BarcodeDetector
-  if (typeof Ctor !== "function") return null
+  const requestedStrings = formats && formats.length > 0 ? [...formats] : [...ALL_BARCODE_FORMATS]
 
+  // 1) Try native browser BarcodeDetector first when present
+  const Ctor = (window as unknown as { BarcodeDetector?: BarcodeDetectorCtorLike }).BarcodeDetector
+  if (typeof Ctor === "function") {
+    try {
+      const supported = Ctor.getSupportedFormats ? await Ctor.getSupportedFormats() : [...ALL_BARCODE_FORMATS]
+      const requested = requestedStrings.filter((f) => supported.includes(f))
+      const detector = new Ctor(requested.length > 0 ? { formats: requested } : undefined)
+      for (const c of canvases) {
+        const detections = await detector.detect(c)
+        const hit = detections.find((d) => typeof d.rawValue === "string" && d.rawValue.trim().length > 0)
+        if (hit?.rawValue) {
+          return { rawValue: hit.rawValue.trim(), format: hit.format || "barcode" }
+        }
+      }
+    } catch {
+      // Fall through cleanly to universal ZXing decoder
+    }
+  }
+
+  // 2) Universal pure-JS @zxing/library fallback (works in Firefox, Safari, iOS, and low-contrast labels)
   try {
-    const supported = Ctor.getSupportedFormats ? await Ctor.getSupportedFormats() : [...ALL_BARCODE_FORMATS]
-    const requested = (formats && formats.length > 0 ? [...formats] : [...ALL_BARCODE_FORMATS]).filter(
-      (f) => supported.includes(f),
-    )
-    const detector = new Ctor(requested.length > 0 ? { formats: requested } : undefined)
-    for (const c of canvases) {
-      const detections = await detector.detect(c)
-      const hit = detections.find((d) => typeof d.rawValue === "string" && d.rawValue.trim().length > 0)
-      if (hit?.rawValue) {
-        return { rawValue: hit.rawValue.trim(), format: hit.format || "barcode" }
+    const zxing = await import("@zxing/library")
+    const formatMap: Record<string, number> = {
+      ean_13: zxing.BarcodeFormat.EAN_13,
+      ean_8: zxing.BarcodeFormat.EAN_8,
+      upc_a: zxing.BarcodeFormat.UPC_A,
+      upc_e: zxing.BarcodeFormat.UPC_E,
+      code_128: zxing.BarcodeFormat.CODE_128,
+      code_39: zxing.BarcodeFormat.CODE_39,
+      itf: zxing.BarcodeFormat.ITF,
+      codabar: zxing.BarcodeFormat.CODABAR,
+      qr_code: zxing.BarcodeFormat.QR_CODE,
+      data_matrix: zxing.BarcodeFormat.DATA_MATRIX,
+    }
+    const zxingFormats = requestedStrings
+      .map((f) => formatMap[f])
+      .filter((v): v is number => typeof v === "number")
+
+    const reader = new zxing.MultiFormatReader()
+    const hints = new Map<number, unknown>()
+    hints.set(zxing.DecodeHintType.TRY_HARDER, true)
+    if (zxingFormats.length > 0) {
+      hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS, zxingFormats)
+    }
+    reader.setHints(hints)
+
+    // Normalize probe canvases to <= 840px so pure-JS ZXing runs in <80ms without stalling UI thread
+    const normalizeProbe = (src: HTMLCanvasElement): HTMLCanvasElement => {
+      const maxDim = Math.max(src.width, src.height)
+      if (maxDim <= 840) return src
+      const s = 840 / maxDim
+      const dst = document.createElement("canvas")
+      dst.width = Math.max(120, Math.round(src.width * s))
+      dst.height = Math.max(120, Math.round(src.height * s))
+      const ctx = dst.getContext("2d")
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true
+        ctx.imageSmoothingQuality = "high"
+        ctx.drawImage(src, 0, 0, dst.width, dst.height)
+      }
+      return dst
+    }
+
+    for (let idx = 0; idx < canvases.length; idx++) {
+      const probe = normalizeProbe(canvases[idx])
+      const lumSrc = new zxing.HTMLCanvasElementLuminanceSource(probe)
+      const invSrc = new zxing.InvertedLuminanceSource(lumSrc)
+      const bitmaps = [
+        new zxing.BinaryBitmap(new zxing.HybridBinarizer(lumSrc)),
+        new zxing.BinaryBitmap(new zxing.HybridBinarizer(invSrc)),
+        ...(idx === 0 ? [new zxing.BinaryBitmap(new zxing.GlobalHistogramBinarizer(lumSrc))] : []),
+      ]
+      for (const bmp of bitmaps) {
+        try {
+          const decoded = reader.decodeWithState(bmp)
+          const raw = decoded.getText()?.trim()
+          if (raw) {
+            const fmtEnum = decoded.getBarcodeFormat()
+            const fmtName =
+              typeof fmtEnum === "number" && zxing.BarcodeFormat[fmtEnum]
+                ? zxing.BarcodeFormat[fmtEnum].toLowerCase()
+                : "barcode"
+            reader.reset()
+            return { rawValue: raw, format: fmtName }
+          }
+        } catch {
+          // Try next binarizer / canvas
+        }
       }
     }
+    reader.reset()
   } catch {
-    // BarcodeDetector failed cleanly; proceed with OCR
+    // ZXing unavailable or no code present
   }
+
   return null
+}
+
+let sharedOcrContextPromise: Promise<{
+  worker: TesseractWorkerLike
+  psmSparse: string
+  psmAuto: string
+}> | null = null
+let ocrMutexTail: Promise<void> = Promise.resolve()
+
+/**
+ * Returns a single shared warm Tesseract.js worker across all scanners
+ * so concurrent modals/uploads never collide on IndexedDB traineddata caches.
+ */
+export async function getSharedOcrWorker(): Promise<{
+  worker: TesseractWorkerLike
+  psmSparse: string
+  psmAuto: string
+}> {
+  if (!sharedOcrContextPromise) {
+    sharedOcrContextPromise = (async () => {
+      const Tesseract = await import("tesseract.js")
+      const worker = (await Tesseract.createWorker("eng")) as unknown as TesseractWorkerLike
+      const psmSparse = Tesseract.PSM?.SPARSE_TEXT || "11"
+      const psmAuto = Tesseract.PSM?.AUTO || "3"
+      if (worker.setParameters) {
+        await worker.setParameters({
+          tessedit_pageseg_mode: psmSparse,
+          preserve_interword_spaces: "1",
+          user_defined_dpi: "300",
+        })
+      }
+      return { worker, psmSparse, psmAuto }
+    })().catch((err) => {
+      sharedOcrContextPromise = null
+      throw err
+    })
+  }
+  return sharedOcrContextPromise
+}
+
+/**
+ * Serializes access to the shared Tesseract WASM worker via a lightweight FIFO queue.
+ */
+export function runSerializedOcr<T>(
+  task: (ctx: { worker: TesseractWorkerLike; psmSparse: string; psmAuto: string }) => Promise<T>,
+): Promise<T> {
+  const prev = ocrMutexTail
+  let release!: () => void
+  ocrMutexTail = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  return prev.then(async () => {
+    try {
+      const ctx = await getSharedOcrWorker()
+      return await task(ctx)
+    } finally {
+      release()
+    }
+  })
 }
 
 async function recognizeCanvas(
@@ -1188,34 +1454,35 @@ function combineOcrTexts(texts: string[]): string {
 }
 
 /**
- * Full multi-stage medicine scan for uploaded or captured images:
- * 1. Native Barcode / QR detection on raw + enhanced + rotated canvases
+ * Shared full multi-stage medicine scan from any canvas (still upload OR captured high-res camera frame):
+ * 1. Dual Barcode / QR detection (Native + ZXing TRY_HARDER) on raw + enhanced + rotated canvases
  * 2. Contrast-stretched + unsharp mask OCR pass
  * 3. Adaptive binary (glare/foil resistant) + SPARSE_TEXT OCR pass
  * 4. Inverted white-on-dark foil pass & center ROI pass when needed
- * 5. 90° / 270° rotated label pass for vertically held strips/bottles
- * 6. Explicit barcode/filename rescue when OCR returns sparse digits
+ * 5. 90° / 270° / 180° rotated label pass for vertically/inverted held strips
+ * 6. Explicit barcode/OpenFDA/filename rescue when OCR returns sparse digits
  */
-export async function scanMedicineFromFile(
-  file: File,
+export async function scanMedicineFromCanvas(
+  inputCanvas: HTMLCanvasElement,
   options?: {
     catalog?: Medicine[]
+    fileNameHint?: string
     onProgress?: (pct: number, status: string) => void
   },
 ): Promise<ScanPipelineResult> {
   const progress = options?.onProgress
   const catalog = options?.catalog && options.catalog.length > 0 ? options.catalog : medicineDatabase
+  const fileNameHint = options?.fileNameHint
 
-  progress?.(12, "Decoding image & normalizing resolution...")
-  const baseCanvas = await loadFileToCanvas(file)
+  progress?.(14, "Normalizing resolution & preprocessing strip...")
+  const baseCanvas = cloneAndScaleCanvas(inputCanvas, inputCanvas.width, inputCanvas.height)
   const variants = buildPreprocessedVariants(baseCanvas)
 
-  // Step 1: Check Barcode / QR directly on raw + enhanced + 90deg rotated
-  progress?.(22, "Checking for barcode / QR code...")
+  // Step 1: Universal Barcode / QR detection (ZXing TRY_HARDER natively probes rotated orientations too)
+  progress?.(22, "Checking barcode / QR code...")
   const codeHit = await detectBarcodesOnCanvases([
     baseCanvas,
     variants.enhanced,
-    rotateCanvas(variants.enhanced, 90),
   ])
   if (codeHit) {
     const resolved = await resolveCodeToMedicine(codeHit.rawValue, catalog)
@@ -1240,26 +1507,24 @@ export async function scanMedicineFromFile(
     }
   }
 
-  // Step 2: Initialize Tesseract worker once and run targeted passes cleanly
-  progress?.(32, "Initializing high-accuracy OCR engine...")
-  const Tesseract = await import("tesseract.js")
-  const worker = (await Tesseract.createWorker("eng")) as unknown as TesseractWorkerLike
-  const psmSparse = Tesseract.PSM?.SPARSE_TEXT || "11"
-  const psmAuto = Tesseract.PSM?.AUTO || "3"
+  // Step 2: Serialized multi-pass OCR via shared warm Tesseract worker
+  progress?.(32, "Preparing high-accuracy OCR engine...")
 
   const collectedTexts: string[] = []
   let bestConfidence = 0
   let bestPass = "enhanced"
   let currentMatch: MedicineMatchResult = { best: null, candidates: [], extractedTerms: [], ocrText: "" }
 
-  try {
-    // Pass 1: Enhanced luminance + Auto segmentation
-    progress?.(45, "Scanning label (contrast-enhanced pass)...")
-    const p1 = await recognizeCanvas(worker, variants.enhanced, psmAuto)
+  await runSerializedOcr(async ({ worker, psmSparse, psmAuto }) => {
+    // Pass 1: Prioritize inverted dark-foil contrast immediately when label background is dark
+    const primaryPassCanvas = variants.isDarkBackground ? variants.inverted : variants.enhanced
+    progress?.(45, variants.isDarkBackground ? "Scanning light-on-dark foil label..." : "Scanning label (contrast-enhanced pass)...")
+    const p1 = await recognizeCanvas(worker, primaryPassCanvas, psmAuto)
     if (p1.text) {
       collectedTexts.push(p1.text)
       bestConfidence = Math.max(bestConfidence, p1.confidence)
-      currentMatch = matchMedicineFromOCR(p1.text, { catalog, fileNameHint: file.name })
+      bestPass = variants.isDarkBackground ? "inverted-foil-primary" : "enhanced"
+      currentMatch = matchMedicineFromOCR(p1.text, { catalog, fileNameHint })
     }
 
     // Pass 2: Adaptive Binary + Sparse Text (defeats foil glare & colored blister backgrounds)
@@ -1270,7 +1535,7 @@ export async function scanMedicineFromFile(
         collectedTexts.push(p2.text)
         bestConfidence = Math.max(bestConfidence, p2.confidence)
         const combined = combineOcrTexts(collectedTexts)
-        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint: file.name })
+        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint })
         if (!currentMatch.best || (nextMatch.best && nextMatch.best.score >= currentMatch.best.score)) {
           currentMatch = nextMatch
           bestPass = "adaptive-binary"
@@ -1286,7 +1551,7 @@ export async function scanMedicineFromFile(
         collectedTexts.push(p3.text)
         bestConfidence = Math.max(bestConfidence, p3.confidence)
         const combined = combineOcrTexts(collectedTexts)
-        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint: file.name })
+        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint })
         if (!currentMatch.best || (nextMatch.best && nextMatch.best.score > currentMatch.best.score)) {
           currentMatch = nextMatch
           bestPass = "center-roi"
@@ -1294,32 +1559,34 @@ export async function scanMedicineFromFile(
       }
     }
 
-    // Pass 4: Inverted pass (handles white/silver text on dark navy/green foil strips)
+    // Pass 4: Complementary contrast pass (inverted or standard)
     if (!currentMatch.best || currentMatch.best.confidence < 80) {
-      progress?.(82, "Scanning inverted foil / light-on-dark print...")
-      const p4 = await recognizeCanvas(worker, variants.inverted, psmSparse)
+      const compCanvas = variants.isDarkBackground ? variants.enhanced : variants.inverted
+      progress?.(82, "Scanning complementary foil contrast...")
+      const p4 = await recognizeCanvas(worker, compCanvas, psmSparse)
       if (p4.text) {
         collectedTexts.push(p4.text)
         bestConfidence = Math.max(bestConfidence, p4.confidence)
         const combined = combineOcrTexts(collectedTexts)
-        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint: file.name })
+        const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint })
         if (!currentMatch.best || (nextMatch.best && nextMatch.best.score > currentMatch.best.score)) {
           currentMatch = nextMatch
-          bestPass = "inverted-foil"
+          bestPass = variants.isDarkBackground ? "enhanced-fallback" : "inverted-foil"
         }
       }
     }
 
-    // Pass 5: 90° and 270° rotated passes (vertically photographed strips/bottles)
-    if (!currentMatch.best || currentMatch.best.confidence < 72) {
-      progress?.(90, "Checking rotated strip / bottle orientation...")
-      for (const deg of [90, 270] as const) {
-        const rot = await recognizeCanvas(worker, rotateCanvas(variants.enhanced, deg), psmSparse)
+    // Pass 5: 90°, 270°, and 180° rotated passes (vertically or upside-down held strips)
+    if (!currentMatch.best || currentMatch.best.confidence < 75) {
+      progress?.(90, "Checking rotated strip / bottle orientations...")
+      const rotSource = variants.isDarkBackground ? variants.inverted : variants.enhanced
+      for (const deg of [90, 270, 180] as const) {
+        const rot = await recognizeCanvas(worker, rotateCanvas(rotSource, deg), psmSparse)
         if (rot.text) {
           collectedTexts.push(rot.text)
           bestConfidence = Math.max(bestConfidence, rot.confidence)
           const combined = combineOcrTexts(collectedTexts)
-          const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint: file.name })
+          const nextMatch = matchMedicineFromOCR(combined, { catalog, fileNameHint })
           if (!currentMatch.best || (nextMatch.best && nextMatch.best.score > currentMatch.best.score)) {
             currentMatch = nextMatch
             bestPass = `rotated-${deg}`
@@ -1328,13 +1595,11 @@ export async function scanMedicineFromFile(
         }
       }
     }
-  } finally {
-    await worker.terminate().catch(() => {})
-  }
+  })
 
   const combinedOcr = combineOcrTexts(collectedTexts)
 
-  // Check for embedded 8-14 digit barcodes inside OCR digits
+  // Embedded 8-14 digit barcodes inside OCR digits
   if (!currentMatch.best && combinedOcr) {
     const digitSeqs = combinedOcr.replace(/\s+/g, "").match(/\d{8,14}/g) || []
     for (const seq of digitSeqs) {
@@ -1398,8 +1663,8 @@ export async function scanMedicineFromFile(
   }
 
   // Honest explicit filename rescue ONLY when OCR yielded no drug match
-  if (!currentMatch.best) {
-    const cleanFileName = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
+  if (!currentMatch.best && fileNameHint) {
+    const cleanFileName = fileNameHint.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ")
     const fileMatch = matchMedicineFromOCR(cleanFileName, { catalog })
     if (fileMatch.best && fileMatch.best.confidence >= 70) {
       progress?.(100, `Matched from filename: ${fileMatch.best.medicine.name}`)
@@ -1433,10 +1698,26 @@ export async function scanMedicineFromFile(
   }
 }
 
+export async function scanMedicineFromFile(
+  file: File,
+  options?: {
+    catalog?: Medicine[]
+    onProgress?: (pct: number, status: string) => void
+  },
+): Promise<ScanPipelineResult> {
+  options?.onProgress?.(8, "Decoding image & orientation...")
+  const baseCanvas = await loadFileToCanvas(file)
+  return scanMedicineFromCanvas(baseCanvas, {
+    catalog: options?.catalog,
+    fileNameHint: file.name,
+    onProgress: options?.onProgress,
+  })
+}
+
 /**
  * Fast live-camera frame OCR pipeline using an already-warm Tesseract worker.
- * Crops to the target reticle, scales for clarity, applies contrast enhancement
- * and adaptive binary fallback if pass 1 has low confidence.
+ * Runs center ROI + adaptive binary + inverted foil + rotated 90°/270° fallback
+ * so strips held vertically or angled in front of a camera decode accurately.
  */
 export async function scanLiveFrameWithWorker(
   worker: TesseractWorkerLike,
@@ -1449,28 +1730,50 @@ export async function scanLiveFrameWithWorker(
   const psm = options?.sparsePsm || "11"
   const collectedTexts: string[] = []
 
-  // First try focused central crop (fastest + highest precision on held blister strips)
-  const cropRes = await recognizeCanvas(worker, variants.centerCrop, psm)
+  // Pass 1: Inverted first if dark foil, otherwise focused center ROI crop
+  const firstCanvas = variants.isDarkBackground ? variants.inverted : variants.centerCrop
+  const cropRes = await recognizeCanvas(worker, firstCanvas, psm)
   if (cropRes.text) collectedTexts.push(cropRes.text)
 
   let match = matchMedicineFromOCR(cropRes.text, { catalog })
-  if (match.best && match.best.confidence >= 84) {
+  if (match.best && match.best.confidence >= 88) {
     return match
   }
 
-  // Fallback to anti-glare adaptive binary full frame if centered strip wasn't clear yet
+  // Pass 2: Adaptive binary full frame (glare/foil gradient immunity)
   const binRes = await recognizeCanvas(worker, variants.adaptiveBinary, psm)
   if (binRes.text) collectedTexts.push(binRes.text)
 
-  const combined = combineOcrTexts(collectedTexts)
+  let combined = combineOcrTexts(collectedTexts)
+  match = matchMedicineFromOCR(combined, { catalog })
+  if (match.best && match.best.confidence >= 82) {
+    return match
+  }
+
+  // Pass 3: Complementary foil pass
+  const thirdCanvas = variants.isDarkBackground ? variants.centerCrop : variants.inverted
+  const invRes = await recognizeCanvas(worker, thirdCanvas, psm)
+  if (invRes.text) collectedTexts.push(invRes.text)
+
+  combined = combineOcrTexts(collectedTexts)
   match = matchMedicineFromOCR(combined, { catalog })
   if (match.best && match.best.confidence >= 76) {
     return match
   }
 
-  // Try inverted contrast pass for white/silver-on-dark foil strips
-  const invRes = await recognizeCanvas(worker, variants.inverted, psm)
-  if (invRes.text) collectedTexts.push(invRes.text)
+  // Pass 4: 90° & 270° rotated strip passes for vertically-held strips/bottles
+  for (const deg of [90, 270] as const) {
+    const rotRes = await recognizeCanvas(worker, rotateCanvas(variants.centerCrop, deg), psm)
+    if (rotRes.text) {
+      collectedTexts.push(rotRes.text)
+      combined = combineOcrTexts(collectedTexts)
+      const next = matchMedicineFromOCR(combined, { catalog })
+      if (!match.best || (next.best && next.best.score > match.best.score)) {
+        match = next
+      }
+      if (match.best && match.best.confidence >= 80) break
+    }
+  }
 
-  return matchMedicineFromOCR(combineOcrTexts(collectedTexts), { catalog })
+  return match
 }
