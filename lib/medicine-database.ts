@@ -1,3 +1,5 @@
+import { EXTRA_INDIAN_MEDICINES } from "@/lib/medicine-catalog-extra"
+
 export interface Medicine {
   id: string
   name: string
@@ -19,7 +21,7 @@ export interface Medicine {
   barcode: string
 }
 
-export const medicineDatabase: Medicine[] = [
+const BASE_MEDICINES: Medicine[] = [
   {
     id: "pand1",
     name: "Pan-D",
@@ -10448,6 +10450,19 @@ export const medicineDatabase: Medicine[] = [
   }
 ]
 
+export const medicineDatabase: Medicine[] = (() => {
+  const seen = new Set<string>()
+  const merged: Medicine[] = []
+  for (const item of [...BASE_MEDICINES, ...EXTRA_INDIAN_MEDICINES]) {
+    const key = `${item.name.toLowerCase()}::${item.strength.toLowerCase()}`
+    if (!seen.has(key)) {
+      seen.add(key)
+      merged.push(item)
+    }
+  }
+  return merged
+})()
+
 // Helper functions for autocomplete and suggestions
 export function getMedicineSuggestions(query: string): string[] {
   if (!query.trim()) return []
@@ -10491,15 +10506,21 @@ const SEARCH_ALIASES: Record<string, string[]> = {
   antihistamines: ["antihistamine"],
   antibiotics: ["antibiotic"],
   analgesics: ["analgesic"],
-  painkillers: ["analgesic", "nsaid", "paracetamol", "ibuprofen"],
+  painkillers: ["analgesic", "nsaid", "paracetamol", "ibuprofen", "aceclofenac"],
   painkiller: ["analgesic", "nsaid"],
   antacids: ["antacid", "ppi"],
-  antifungals: ["antifungal"],
+  acidity: ["antacid", "ppi", "pantoprazole", "omeprazole", "rabeprazole"],
+  antifungals: ["antifungal", "itraconazole", "luliconazole", "clotrimazole"],
   supplements: ["supplement", "vitamins/supplements"],
   vitamins: ["supplement", "vitamin", "vitamins/supplements"],
   decongestants: ["decongestant"],
   steroids: ["corticosteroid"],
   nsaids: ["nsaid"],
+  cough: ["cold/cough", "antitussive", "expectorant", "dextromethorphan", "ambroxol"],
+  thyroid: ["hormonal/thyroid", "levothyroxine"],
+  diabetes: ["antidiabetic", "insulin", "metformin", "glimepiride"],
+  eyes: ["ophthalmological", "eye drops"],
+  inhalers: ["anti-asthmatic", "bronchodilator", "inhaler"],
 }
 
 function normalizeSearchText(text: string): string {

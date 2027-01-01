@@ -126,10 +126,35 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
     }
   }, [])
 
+  const stopCamera = useCallback(() => {
+    cameraGenRef.current += 1
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop())
+      streamRef.current = null
+    }
+    if (videoRef.current && videoRef.current.srcObject) {
+      videoRef.current.srcObject = null
+    }
+    if (intervalRef.current) {
+      clearInterval(intervalRef.current)
+      intervalRef.current = null
+    }
+    consensusRef.current = { id: "", count: 0 }
+    setTorchOn(false)
+    setTorchSupported(false)
+    setIsScanning(false)
+    setError(null)
+  }, [])
+
+  const handleCloseModal = useCallback(() => {
+    stopCamera()
+    onClose()
+  }, [onClose, stopCamera])
+
   // Close on Escape and clean up stream/timers on unmount
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose()
+      if (e.key === "Escape") handleCloseModal()
     }
     window.addEventListener("keydown", onKeyDown)
     return () => {
@@ -137,32 +162,55 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
       if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop())
       if (intervalRef.current) clearInterval(intervalRef.current)
     }
-  }, [onClose])
+  }, [handleCloseModal])
+
+  // Ensure <video> always binds streamRef when mounted after setIsScanning(true)
+  useEffect(() => {
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!isScanning || !video || !stream) return
+    if (video.srcObject !== stream) {
+      video.srcObject = stream
+      video.setAttribute("playsinline", "true")
+      video.muted = true
+      void video.play().catch(() => {})
+    }
+  }, [isScanning])
 
   const waitForVideoReady = async (video: HTMLVideoElement) => {
-    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) return
-    await new Promise<void>((resolve) => {
-      const onReady = () => resolve()
-      video.addEventListener("loadedmetadata", onReady, { once: true })
-    })
     try {
       await video.play()
     } catch {
       // ignore autoplay block
     }
-    if (video.videoWidth === 0 || video.videoHeight === 0) {
-      await new Promise((r) => setTimeout(r, 100))
-    }
+    if (video.videoWidth > 0 && video.videoHeight > 0 && video.readyState >= 1) return
+    await new Promise<void>((resolve) => {
+      let settled = false
+      const done = () => {
+        if (settled) return
+        settled = true
+        video.removeEventListener("loadedmetadata", done)
+        video.removeEventListener("loadeddata", done)
+        video.removeEventListener("canplay", done)
+        window.clearTimeout(timer)
+        resolve()
+      }
+      const timer = window.setTimeout(done, 1500)
+      video.addEventListener("loadedmetadata", done)
+      video.addEventListener("loadeddata", done)
+      video.addEventListener("canplay", done)
+      if (video.videoWidth > 0 && video.readyState >= 1) done()
+    })
   }
 
-  const startCamera = useCallback(async (preferredDeviceId?: string | null) => {
+  const startCamera = useCallback(async (preferredDeviceId?: string | null): Promise<boolean> => {
     const myGen = ++cameraGenRef.current
     try {
       setError(null)
       if (!navigator.mediaDevices?.getUserMedia) {
         setError("Camera access is not supported in this browser or non-HTTPS context. Use Upload Photo or Manual Lookup below.")
         setIsScanning(false)
-        return
+        return false
       }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((t) => t.stop())
@@ -174,20 +222,20 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
 
       const chosenId = preferredDeviceId !== undefined ? preferredDeviceId : activeDeviceId
       const videoConstraints: MediaTrackConstraints = chosenId
-        ? { deviceId: { exact: chosenId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
-        : { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+        ? { deviceId: { exact: chosenId }, width: { ideal: 1280 }, height: { ideal: 720 } }
+        : { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }
 
       let stream: MediaStream
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: false })
       } catch {
-        if (cameraGenRef.current !== myGen) return
+        if (cameraGenRef.current !== myGen) return false
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false })
       }
 
       if (cameraGenRef.current !== myGen) {
         stream.getTracks().forEach((t) => t.stop())
-        return
+        return false
       }
 
       streamRef.current = stream
@@ -222,15 +270,17 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
         videoRef.current.setAttribute("playsinline", "true")
         videoRef.current.muted = true
         await waitForVideoReady(videoRef.current)
-        if (videoRef.current) {
+        if (videoRef.current && videoRef.current.videoWidth > 0) {
           setIsPortrait(videoRef.current.videoHeight > videoRef.current.videoWidth)
         }
       }
+      return true
     } catch (err) {
-      if (cameraGenRef.current !== myGen) return
+      if (cameraGenRef.current !== myGen) return false
       console.error("Camera access error:", err)
       setError("Unable to access camera. Check camera permissions, or use Upload Photo / Manual Lookup below.")
       setIsScanning(false)
+      return false
     }
   }, [activeDeviceId])
 
@@ -256,23 +306,6 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
     }
   }
 
-  const stopCamera = useCallback(() => {
-    cameraGenRef.current += 1
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop())
-      streamRef.current = null
-    }
-    if (intervalRef.current) {
-      clearInterval(intervalRef.current)
-      intervalRef.current = null
-    }
-    consensusRef.current = { id: "", count: 0 }
-    setTorchOn(false)
-    setTorchSupported(false)
-    setIsScanning(false)
-    setError(null)
-  }, [])
-
   const captureVideoToCanvas = useCallback((): HTMLCanvasElement | null => {
     if (!videoRef.current || !canvasRef.current) return null
     const video = videoRef.current
@@ -297,7 +330,16 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
   const runHighResSnapshotPass = async () => {
     if (scanningBusyRef.current) return
     const workingCanvas = captureVideoToCanvas()
-    if (!workingCanvas) return
+    if (!workingCanvas) {
+      setLastScanKind("warn")
+      setLastScanResult("Camera video is still loading — wait a second and tap Capture High-Res again.")
+      return
+    }
+    if (workingCanvas.width < 40 || workingCanvas.height < 40) {
+      setLastScanKind("warn")
+      setLastScanResult("Camera resolution is still initializing — please wait a moment and try again.")
+      return
+    }
     scanningBusyRef.current = true
     setIsProcessing(true)
     setError(null)
@@ -370,20 +412,21 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
           }
         }
 
-        if (!workerRef.current) {
-          setLastScanKind("info")
-          setLastScanResult("OCR engine is still loading — please wait a moment.")
-          return
-        }
-
         setLastScanKind("info")
-        setLastScanResult("Analyzing centered label, rotation & anti-glare contrast...")
-        const matchResult = await runSerializedOcr(({ worker, psmSparse }) =>
-          scanLiveFrameWithWorker(worker, canvas, {
+        setLastScanResult(
+          workerRef.current
+            ? "Analyzing centered label, rotation & anti-glare contrast..."
+            : "Finishing OCR engine setup and scanning frame...",
+        )
+        const matchResult = await runSerializedOcr(({ worker, psmSparse }) => {
+          workerRef.current = worker
+          sparsePsmRef.current = psmSparse
+          setOcrReady(true)
+          return scanLiveFrameWithWorker(worker, canvas, {
             sparsePsm: psmSparse,
             catalog,
-          }),
-        )
+          })
+        })
 
         if (matchResult.best) {
           const best = matchResult.best
@@ -421,11 +464,13 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
         return
       }
 
-      // Universal Native + ZXing Barcode/QR scanning across all browsers
+      // Universal Native + ZXing Barcode/QR scanning across full + central 1.45x macro crop
       const desiredFormats =
         scanMode === "qr" ? ["qr_code", "data_matrix"] : LINEAR_BARCODE_FORMATS
 
-      const firstHit = await detectBarcodesOnCanvases([canvas], desiredFormats)
+      const zoomedBarcodeCrop = digitalZoom < 1.2 ? cropAndZoomCanvas(canvas, 1.45) : canvas
+      const barcodeFrames = zoomedBarcodeCrop === canvas ? [canvas] : [canvas, zoomedBarcodeCrop]
+      const firstHit = await detectBarcodesOnCanvases(barcodeFrames, desiredFormats)
       if (!firstHit) {
         setLastScanKind("warn")
         setLastScanResult(
@@ -458,7 +503,7 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
       scanningBusyRef.current = false
       setIsProcessing(false)
     }
-  }, [autoCapture, captureVideoToCanvas, catalog, scanMode, stopCamera])
+  }, [autoCapture, captureVideoToCanvas, catalog, digitalZoom, scanMode, stopCamera])
 
   const handleUploadPhotoFallback = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -516,8 +561,8 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
 
   useEffect(() => {
     if (autoStart) {
-      startCamera().then(() => {
-        setAutoCapture(true)
+      startCamera().then((ok) => {
+        if (ok) setAutoCapture(true)
       })
     }
   }, [autoStart, startCamera])
@@ -617,7 +662,7 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
             >
               <FlipHorizontal />
             </GlassButtonGroupItem>
-            <GlassButtonGroupItem reveal="Close" onClick={onClose}>
+            <GlassButtonGroupItem reveal="Close" onClick={handleCloseModal}>
               <X />
             </GlassButtonGroupItem>
           </GlassButtonGroup>
@@ -701,6 +746,10 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
                     className="max-h-[55vh] w-full object-contain transition-transform duration-200"
                     style={{
                       transform: `${mirror ? "scaleX(-1) " : ""}scale(${digitalZoom})`,
+                    }}
+                    onResize={(e) => {
+                      const v = e.currentTarget
+                      if (v.videoWidth > 40) setIsPortrait(v.videoHeight > v.videoWidth)
                     }}
                     playsInline
                     muted
@@ -901,6 +950,16 @@ export function LiveCameraScanner({ onMedicineFound, onClose, autoStart = false,
                 iconPosition="start"
               >
                 Zoom {digitalZoom}x
+              </GlassButton>
+              <GlassButton
+                size="md"
+                material="clear"
+                onClick={() => uploadFallbackRef.current?.click()}
+                disabled={isProcessing}
+                icon={<Upload />}
+                iconPosition="start"
+              >
+                Upload Photo
               </GlassButton>
               <GlassButton size="md" onClick={stopCamera}>
                 Stop Camera

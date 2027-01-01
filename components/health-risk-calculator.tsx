@@ -29,7 +29,6 @@ import { Progress } from "@/components/ui/progress"
 import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { useSiteControls } from "@/components/providers"
 import { saveHealthRiskToSupabase } from "@/lib/supabase/database"
-import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface RiskAssessment {
   total_risk_score: number
@@ -194,15 +193,12 @@ export function HealthRiskCalculator() {
     })
 
     if (nextInteractions.length > 0) {
-      playSoftAlert()
       toast.warning(
         `${nextInteractions.length} medication interaction${nextInteractions.length > 1 ? "s" : ""} detected — review below.`,
       )
     } else if (nextAssessment.risk_level === "High" || nextAssessment.risk_level === "Very High") {
-      playSoftAlert()
       toast.warning(`${nextAssessment.risk_level} risk profile (${nextAssessment.total_risk_score}/100)`)
     } else {
-      playSuccessChime()
       toast.success(`Risk profile calculated: ${nextAssessment.risk_level} (${nextAssessment.total_risk_score}/100)`)
     }
   }

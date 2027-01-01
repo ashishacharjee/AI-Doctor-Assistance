@@ -24,6 +24,11 @@ export const metadata: Metadata = {
   title: "AI Doctor Assistance - Healthcare AI Platform",
   description:
     "AI-powered healthcare platform for symptom checking, medicine OCR lookup, doctor booking, and health risk assessment in India",
+  other: {
+    "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-status-bar-style": "default",
+  },
 }
 
 export const viewport: Viewport = {
@@ -40,16 +45,13 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${sourceSerif.variable}`} suppressHydrationWarning>
       <head>
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){try{var t=localStorage.getItem('theme');var d=document.documentElement;if(t==='dark'){d.classList.add('dark');d.setAttribute('data-theme','dark');d.style.colorScheme='dark';}else{d.classList.remove('dark');d.setAttribute('data-theme','light');d.style.colorScheme='light';}if(sessionStorage.getItem('ai-doc-entered')==='1'){d.setAttribute('data-entered','1');}}catch(e){}})();`,
           }}
         />
       </head>
-      <body className={`${inter.className} antialiased min-h-screen bg-background text-foreground relative`}>
+      <body className={`${inter.className} antialiased min-h-screen bg-background text-foreground relative`} suppressHydrationWarning>
         <Providers>
           <BackgroundManager />
           <div className="flex min-h-dvh flex-col">{children}</div>

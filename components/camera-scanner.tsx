@@ -60,9 +60,21 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
   useEffect(() => {
     return () => {
       stopLiveStream()
-      if (capturedImage) URL.revokeObjectURL(capturedImage)
+      if (capturedImage && capturedImage.startsWith("blob:")) URL.revokeObjectURL(capturedImage)
     }
   }, [capturedImage, stopLiveStream])
+
+  useEffect(() => {
+    const video = videoRef.current
+    const stream = streamRef.current
+    if (!isLiveStream || !video || !stream) return
+    if (video.srcObject !== stream) {
+      video.srcObject = stream
+      video.setAttribute("playsinline", "true")
+      video.muted = true
+      void video.play().catch(() => {})
+    }
+  }, [isLiveStream])
 
   const selectCandidate = (match: ScoredMedicineMatch) => {
     setBestMatch(match)
@@ -132,7 +144,7 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
       }
       setIsLiveStream(true)
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
+        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
         audio: false,
       })
       streamRef.current = stream
@@ -150,7 +162,10 @@ export function CameraScanner({ onResult, onMedicineFound, onClose, catalog }: C
 
   const captureFromLiveStream = () => {
     const video = videoRef.current
-    if (!video || video.videoWidth === 0 || video.videoHeight === 0) return
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setError("Camera frame is still initializing — please wait a second and tap Capture & Scan again.")
+      return
+    }
     const c = document.createElement("canvas")
     c.width = video.videoWidth
     c.height = video.videoHeight

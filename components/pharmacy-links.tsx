@@ -3,7 +3,6 @@
 import React, { useState } from "react"
 import { ExternalLink } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { playGlassTap } from "@/lib/sound-effects"
 
 interface PharmacyLinksProps {
   medicineName: string
@@ -96,7 +95,6 @@ export function PharmacyLinks({ medicineName, genericName }: PharmacyLinksProps)
               href={webLink}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={() => playGlassTap()}
               className="press flex items-center justify-between rounded-2xl border border-border bg-surface/85 p-4 text-left transition-all hover:bg-muted/70 hover:shadow-md group"
             >
               <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -136,7 +134,6 @@ export function PharmacyLinks({ medicineName, genericName }: PharmacyLinksProps)
                   href={webLink}
                   target="_blank"
                   rel="noopener noreferrer"
-                  onClick={() => playGlassTap()}
                   className="press flex items-center justify-between rounded-2xl border border-border bg-surface/85 p-3 text-left transition-all hover:bg-muted/70 hover:shadow-sm"
                 >
                   <div className="flex items-center gap-3">

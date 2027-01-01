@@ -10,7 +10,6 @@ import { GlassButton } from "@/components/liquid-glass"
 import { GlassInput } from "@/components/liquid-glass/glass-input"
 import { Send, Bot, User, Loader2, AlertTriangle, Heart, Stethoscope, MessageCircle, Mic, MicOff } from "lucide-react"
 import { loadRecentChatMessagesFromSupabase, saveChatMessageToSupabase } from "@/lib/supabase/database"
-import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface SpeechRecognitionResultEventLike {
   results: ArrayLike<ArrayLike<{ transcript: string }>>
@@ -250,11 +249,9 @@ How can I help you feel better today? You can discuss:
         }
 
         setMessages((prev) => [...prev, assistantMessage])
-        playSuccessChime()
         void saveChatMessageToSupabase({ sender: "assistant", content: replyText })
       } catch (error) {
         console.error("Error:", error)
-        playSoftAlert()
         const errorMessage: Message = {
           id: (Date.now() + 2).toString(),
           role: "assistant",

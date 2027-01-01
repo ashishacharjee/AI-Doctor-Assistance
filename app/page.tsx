@@ -40,7 +40,6 @@ import { StaggeredGrid } from "@/components/ui/staggered-grid"
 import { useSiteControls } from "@/components/providers"
 import { searchMedicines } from "@/lib/medicine-database"
 import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
-import { playSuccessChime } from "@/lib/sound-effects"
 
 const CARE_COLORS = ["#0a84ff", "#10b981", "#fb7185", "#f59e0b", "#8b5cf6", "#06b6d4"]
 
@@ -219,7 +218,6 @@ export default function HomePage() {
   }
 
   const handleSlideToExplore = async () => {
-    playSuccessChime()
     const slider = slideWrapRef.current?.querySelector('[role="slider"]')
     const work = new Promise((resolve) => setTimeout(resolve, 140))
     const change = () => navigateAndWait("/symptoms")

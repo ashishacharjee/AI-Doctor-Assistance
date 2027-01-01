@@ -50,7 +50,6 @@ import { CircuitBoard } from "@/components/ui/circuit-board"
 import { detectEmergency } from "@/lib/emergency-detector"
 import { useSiteControls } from "@/components/providers"
 import { saveSymptomAssessmentToSupabase } from "@/lib/supabase/database"
-import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface SymptomCategory {
   name: string
@@ -238,7 +237,6 @@ function SymptomsPageContent() {
 
     if (parts.length === 0) {
       setInputInvalid(true)
-      playSoftAlert()
       toast.warning("Please enter or select at least one symptom")
       throw new Error("Please enter or select at least one symptom")
     }
@@ -248,7 +246,6 @@ function SymptomsPageContent() {
     setAnalysisResult(null)
 
     if (emergencyCheck.level === "critical") {
-      playSoftAlert()
       toast.error("Critical symptom detected", {
         description: "Please consider calling 102 (Ambulance) or 108 immediately.",
         action: { label: "Helplines", onAction: openEmergency },
@@ -271,7 +268,6 @@ function SymptomsPageContent() {
       const result: AnalysisResult = await response.json()
       setAnalysisResult(result)
       setActiveTab("analysis")
-      playSuccessChime()
       void saveSymptomAssessmentToSupabase({
         symptoms: parts,
         duration,

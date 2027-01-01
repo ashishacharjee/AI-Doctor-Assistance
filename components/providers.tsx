@@ -21,12 +21,6 @@ import {
 import { GlassToaster } from "@/components/liquid-glass/glass-toast"
 import { sweepFrom, sweepPage } from "@/components/liquid-glass/glass-sweep"
 import { WordsPreloader } from "@/components/ui/words-preloader"
-import {
-  isSoundEnabled,
-  playGlassTap,
-  playSwitchClick,
-  setSoundEnabled as persistSoundEnabled,
-} from "@/lib/sound-effects"
 
 // glimm's theme turn timings & palettes from https://liquidglass.onemorethink.dev/docs/sweep (snappier ~1.8s wave)
 const THEME_TURN = {
@@ -68,8 +62,6 @@ const INTRO_SESSION_KEY = "ai-doc-intro-v1"
 type SiteContextValue = {
   tempo: GlassTempo
   setTempo: (next: GlassTempo) => void
-  soundEnabled: boolean
-  toggleSound: () => void
   openEmergency: () => void
   toggleThemeWithSweep: (buttonEl?: Element | null) => void
   replayIntro: () => void
@@ -79,8 +71,6 @@ type SiteContextValue = {
 const SiteContext = createContext<SiteContextValue>({
   tempo: "quick",
   setTempo: () => {},
-  soundEnabled: true,
-  toggleSound: () => {},
   openEmergency: () => {},
   toggleThemeWithSweep: () => {},
   replayIntro: () => {},
@@ -96,7 +86,6 @@ function SiteStateBridge({ children }: { children: React.ReactNode }) {
   const { resolvedTheme, setTheme } = useTheme()
   const [mounted, setMounted] = useState(false)
   const [tempo, setTempoState] = useState<GlassTempo>("quick")
-  const [soundEnabled, setSoundState] = useState(true)
   const [emergencyOpen, setEmergencyOpen] = useState(false)
   const [introState, setIntroState] = useState<"pending" | "showing" | "done">("pending")
 
@@ -105,11 +94,10 @@ function SiteStateBridge({ children }: { children: React.ReactNode }) {
     setIntroState("done")
   }, [])
 
-  // Default Liquid Glass engine to snappy `quick` tempo + restore user audio preference
+  // Default Liquid Glass engine to snappy `quick` tempo
   useEffect(() => {
     setMounted(true)
     setGlassTempo("quick")
-    setSoundState(isSoundEnabled())
   }, [])
 
   // Show fast regional greeting preloader once per session on initial `/` entry (or `?intro=1`)
@@ -135,29 +123,6 @@ function SiteStateBridge({ children }: { children: React.ReactNode }) {
       setIntroState("done")
     }
   }, [pathname])
-
-  // Global gentle acoustic feedback on UI clicks (skips inputs/non-interactive divs)
-  useEffect(() => {
-    const onPointerDown = (e: PointerEvent) => {
-      if (e.button > 0) return
-      const target = e.target instanceof Element ? e.target : null
-      if (!target) return
-      const interactive = target.closest(
-        'button, a[href], [role="tab"], [role="radio"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="option"], [data-glass-host], summary',
-      )
-      if (!interactive) return
-      if (
-        interactive.matches('[role="switch"], [role="checkbox"]') ||
-        interactive.getAttribute("aria-label")?.toLowerCase().includes("toggle")
-      ) {
-        playSwitchClick(interactive.getAttribute("aria-checked") !== "true")
-      } else {
-        playGlassTap()
-      }
-    }
-    window.addEventListener("pointerdown", onPointerDown, { passive: true, capture: true })
-    return () => window.removeEventListener("pointerdown", onPointerDown, { capture: true })
-  }, [])
 
   // Only mark the home hero entrance as completed after `/` has actually started & played its reveal
   useEffect(() => {
@@ -197,15 +162,6 @@ function SiteStateBridge({ children }: { children: React.ReactNode }) {
   const setTempo = useCallback((next: GlassTempo) => {
     setTempoState(next)
     setGlassTempo(next)
-  }, [])
-
-  const toggleSound = useCallback(() => {
-    setSoundState((prev) => {
-      const next = !prev
-      persistSoundEnabled(next)
-      if (next) playSwitchClick(true)
-      return next
-    })
   }, [])
 
   const replayIntro = useCallback(() => {
@@ -281,8 +237,6 @@ function SiteStateBridge({ children }: { children: React.ReactNode }) {
       value={{
         tempo,
         setTempo,
-        soundEnabled,
-        toggleSound,
         openEmergency: () => setEmergencyOpen(true),
         toggleThemeWithSweep,
         replayIntro,

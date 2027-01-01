@@ -11,8 +11,6 @@ import {
   SlidersHorizontal,
   Phone,
   Bell,
-  Volume2,
-  VolumeX,
   Sparkles,
 } from "lucide-react"
 import { BrandLogo } from "@/components/brand-logo"
@@ -79,8 +77,6 @@ export function Navbar() {
   const {
     tempo,
     setTempo,
-    soundEnabled,
-    toggleSound,
     openEmergency,
     toggleThemeWithSweep,
     replayIntro,
@@ -324,12 +320,6 @@ export function Navbar() {
                         ]}
                       />
                     </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-muted-foreground">Click Sound FX</span>
-                      <GlassButton size="sm" onClick={toggleSound} icon={soundEnabled ? <Volume2 /> : <VolumeX />} iconPosition="start">
-                        {soundEnabled ? "Sound On" : "Muted"}
-                      </GlassButton>
-                    </div>
                     <div className="flex items-center gap-2 pt-1">
                       <GlassPopoverClose
                         className="flex-1"
@@ -370,21 +360,6 @@ export function Navbar() {
                 </GlassPopoverContent>
               </GlassPopover>
             </div>
-
-            {/* Sound Effects Switch */}
-            <button
-              type="button"
-              aria-label="Toggle sound effects"
-              aria-pressed={soundEnabled}
-              onClick={toggleSound}
-              title={soundEnabled ? "Mute button sound effects" : "Enable button sound effects"}
-              className="press inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border bg-surface/75 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-            >
-              <span aria-hidden="true" className="icon-swap">
-                <Volume2 className="size-4" data-shown={soundEnabled ? "true" : "false"} />
-                <VolumeX className="size-4" data-shown={soundEnabled ? "false" : "true"} />
-              </span>
-            </button>
 
             {/* Theme Switch with sweepPage Wave Transition */}
             <button

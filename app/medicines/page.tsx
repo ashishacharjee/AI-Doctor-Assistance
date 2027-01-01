@@ -43,17 +43,26 @@ import {
   type ScoredMedicineMatch,
 } from "@/lib/medicine-scanner"
 import { queryMedicinesFromSupabase } from "@/lib/supabase/database"
-import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 const CATEGORY_OPTIONS = [
   { value: "all", label: "All Categories" },
   { value: "Analgesic", label: "Analgesic (Pain / Fever)" },
+  { value: "NSAID", label: "NSAID (Anti-inflammatory)" },
   { value: "Antacid", label: "Antacid & Gastric" },
+  { value: "PPI", label: "PPI (Acid Control)" },
+  { value: "Gastrointestinal", label: "Gastrointestinal & Liver" },
   { value: "Antibiotic", label: "Antibiotic" },
   { value: "Antihistamine", label: "Allergy & Antihistamine" },
-  { value: "NSAID", label: "NSAID (Anti-inflammatory)" },
+  { value: "Cold/Cough", label: "Cold & Cough" },
+  { value: "Anti-asthmatic", label: "Asthma & Inhalers" },
   { value: "Antidiabetic", label: "Diabetes Care" },
   { value: "Antihypertensive", label: "Blood Pressure" },
+  { value: "Cardiovascular", label: "Heart & Cholesterol" },
+  { value: "Hormonal/Thyroid", label: "Thyroid & Hormones" },
+  { value: "Vitamins/Supplements", label: "Vitamins & Supplements" },
+  { value: "Dermatological", label: "Skin & Antifungal" },
+  { value: "Ophthalmological", label: "Eye & Ear Drops" },
+  { value: "Urological", label: "Urology & Kidney Care" },
 ]
 
 export default function MedicinesPage() {
@@ -112,7 +121,6 @@ function MedicinesPageContent() {
         return
       }
       setInputInvalid(true)
-      playSoftAlert()
       toast.warning("Enter a medicine name or select a category")
       throw new Error("Enter a medicine name or select a category")
     }
@@ -129,12 +137,10 @@ function MedicinesPageContent() {
       setSearchResults(results)
       setSelectedMedicine(results[0] || null)
       if (results.length > 0) {
-        playSuccessChime()
         toast.success(`Found ${results.length} match${results.length === 1 ? "" : "es"}`, {
           description: results[0].name,
         })
       } else {
-        playSoftAlert()
         toast.info("No medicine found", { description: `Try checking the spelling of "${q}"` })
       }
     } catch (err) {
@@ -263,7 +269,6 @@ function MedicinesPageContent() {
         setUploadMessage(
           `Recognized ${best.medicine.name} (${best.medicine.strength}) • ${best.confidence}% match via ${result.matchedVia || best.medicine.genericName}`,
         )
-        playSuccessChime()
         toast.success(`Recognized ${best.medicine.name}`, {
           description: `${best.confidence}% confidence (${best.medicine.brand})`,
         })
@@ -277,14 +282,12 @@ function MedicinesPageContent() {
       setUploadMessage(
         `${detectedPreview}Could not match a medicine confidently from this image. Try Rotate 90°, click an extracted keyword below, or search manually.`,
       )
-      playSoftAlert()
       toast.error("No confident medicine match from image")
     } catch (error) {
       console.error(error)
       setUploadStatus("error")
       setUploadProgress(100)
       setUploadMessage("Error processing image. Please try another photo or search manually.")
-      playSoftAlert()
     } finally {
       setIsSearching(false)
     }
@@ -313,7 +316,6 @@ function MedicinesPageContent() {
       setUploadStatus("error")
       setUploadProgress(100)
       setUploadMessage("Could not decode this image file. Try JPG or PNG photo.")
-      playSoftAlert()
       setIsSearching(false)
     }
   }
@@ -334,7 +336,7 @@ function MedicinesPageContent() {
           <div className="mb-4 inline-flex items-center gap-2">
             <span className="inline-flex h-[22px] items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 text-xs font-semibold text-white">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-200" />
-              400+
+              500+
             </span>
             <span className="text-xs font-medium text-muted-foreground">Indian Medicines + Live OCR</span>
           </div>

@@ -3,7 +3,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react"
 import { ArchitecturalGrid } from "@/components/architectural-grid"
 import { BrandLogo } from "@/components/brand-logo"
-import { playGlassTap } from "@/lib/sound-effects"
 
 const GREETINGS = [
   { text: "Hello", lang: "English" },
@@ -113,10 +112,7 @@ export function WordsPreloader({
 
           <button
             type="button"
-            onClick={() => {
-              playGlassTap()
-              finish()
-            }}
+            onClick={finish}
             className="press cursor-pointer rounded-full border border-border bg-surface/85 px-3.5 py-1.5 text-xs font-medium text-foreground shadow-xs backdrop-blur-md transition-colors hover:bg-muted"
           >
             Skip

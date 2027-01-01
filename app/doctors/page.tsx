@@ -75,7 +75,6 @@ import {
   loadSessionAppointments,
   upsertAppointmentInSupabase,
 } from "@/lib/supabase/database"
-import { playSoftAlert, playSuccessChime } from "@/lib/sound-effects"
 
 interface Doctor {
   id: string
@@ -697,7 +696,6 @@ function DoctorsPageContent() {
       return copy
     })
     void cancelAppointmentInSupabase(docId)
-    playSoftAlert()
     toast.info(`Cancelled appointment with ${docName}`)
   }
 
@@ -706,7 +704,6 @@ function DoctorsPageContent() {
     if (!patientName.trim()) {
       setNameError(true)
       nameFieldRef.current?.querySelector("input")?.focus()
-      playSoftAlert()
       toast.warning("Please enter your name before confirming")
       throw new Error("Patient name is required")
     }
@@ -748,7 +745,6 @@ function DoctorsPageContent() {
     })
 
     setBookingDoctor(null)
-    playSuccessChime()
     toast.success(`Appointment confirmed with ${docName}`, {
       description: `${formattedWhen} (${visitMode ?? "in-person"})`,
       action: {
